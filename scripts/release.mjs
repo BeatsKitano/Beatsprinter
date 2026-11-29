@@ -26,10 +26,13 @@ const checksumFile = "SHA256SUMS";
 
 function packages(tag) {
   if (!validTag.test(tag)) throw new Error("版本应为 v主版本.次版本.补丁号");
-  return [
+  const names = [
     `Beatsprinter-${tag}-macOS-arm64.zip`,
     `Beatsprinter-${tag}-Windows-x64.exe`,
   ];
+  // 0.1.0 至 0.1.7 的已发布清单只有两个文件。旧版本继续按原清单校验。
+  if (!/^v0\.1\.[0-7]$/.test(tag)) names.push(`Beatsprinter-${tag}-Windows-arm64.exe`);
+  return names;
 }
 function checksums(dir, names) {
   return names
@@ -75,7 +78,8 @@ function publish(commit, artifacts) {
   const config = run("git", ["show", commit + ":wails.yaml"]);
   const version = /^  version: (\d+\.\d+\.\d+)$/m.exec(config)?.[1];
   const tag = "v" + version;
-  const [mac, windows] = packages(tag);
+  const names = packages(tag);
+  const [mac, windows, windowsArm] = names;
   // 已发布的同一提交可安全重跑；同一版本号绝不移到另一个提交。
   const refs = run("git", [
     "ls-remote",
@@ -102,8 +106,11 @@ function publish(commit, artifacts) {
       join(artifacts, "Beatsprinter-Windows-X64", "beatsprinter.exe"),
       join(dir, windows),
     );
-    writeFileSync(join(dir, checksumFile), checksums(dir, [mac, windows]));
-    // 先准备草稿，两个包和校验清单上传完毕后才公开。中断时只恢复同一提交的草稿。
+    if (windowsArm) {
+      copyFileSync(join(artifacts, "Beatsprinter-Windows-ARM64", "beatsprinter.exe"), join(dir, windowsArm));
+    }
+    writeFileSync(join(dir, checksumFile), checksums(dir, names));
+    // 先准备草稿，所有安装包和校验清单上传完毕后才公开。中断时只恢复同一提交的草稿。
     const drafts = JSON.parse(
       gh(
         "api",
@@ -126,14 +133,14 @@ function publish(commit, artifacts) {
         "--title",
         "Beatsprinter " + tag,
         "--notes",
-        "macOS Apple Silicon（ZIP）和 Windows x64（EXE）。下载后可使用 SHA256SUMS 校验。\n\nmacOS Apple Silicon (ZIP) and Windows x64 (EXE). Verify downloads with SHA256SUMS.\n\nCommit: " +
+        "macOS Apple Silicon（ZIP）和 Windows x64 / ARM64（EXE）。下载后可使用 SHA256SUMS 校验。\n\nmacOS Apple Silicon (ZIP) and Windows x64 / ARM64 (EXE). Verify downloads with SHA256SUMS.\n\nCommit: " +
           commit,
       );
     gh(
       "release",
       "upload",
       tag,
-      ...[mac, windows, checksumFile].map((name) => join(dir, name)),
+      ...[...names, checksumFile].map((name) => join(dir, name)),
       "--clobber",
     );
     console.log(gh("release", "edit", tag, "--draft=false"));

@@ -1,5 +1,9 @@
 # Beatsprinter 版本说明
 
+## 0.1.8
+
+新增 Windows ARM64 原生版。Windows x64、Windows ARM64 和 macOS Apple Silicon 均有独立下载和 SHA-256 校验。
+
 ## 0.1.7
 
 主窗口采用紧凑列表和图标主题切换，点开任务可查看完整回执。设置改为窗口内导航，可返回原列表位置。网页测试支持输入 1–100 张，PDF 和 SVG 均按所选张数提交一个任务。

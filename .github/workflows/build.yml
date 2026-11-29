@@ -7,7 +7,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        os: [macos-latest, windows-latest, windows-11-arm]
     runs-on: ${{ matrix.os }}
     env:
       GOTOOLCHAIN: local
@@ -24,6 +24,16 @@ jobs:
       - run: go vet ./...
       - run: go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
       - run: wails3 build
+      - name: 校验 Windows 可执行文件的实际架构
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          # 从 PE 文件头读取 Machine 字段，防止错误架构的 EXE 被冠以 ARM64 名称。
+          $expected = @{ X64 = 0x8664; ARM64 = 0xAA64 }[$env:RUNNER_ARCH]
+          $exe = [IO.File]::ReadAllBytes((Resolve-Path bin/beatsprinter.exe))
+          $peOffset = [BitConverter]::ToInt32($exe, 0x3c)
+          $machine = [BitConverter]::ToUInt16($exe, $peOffset + 4)
+          if ($machine -ne $expected) { throw "EXE 架构与 $env:RUNNER_ARCH 不一致（Machine=$machine）" }
       # zip 保留 macOS 应用包的目录结构与执行权限；Windows 直接提供可执行文件。
       - if: runner.os == 'macOS'
         run: |
@@ -43,7 +53,7 @@ jobs:
             bin/beatsprinter.exe
           if-no-files-found: error
   release:
-    # 外部贡献只运行构建；主分支双平台均成功后，发布对应提交的版本。
+    # 外部贡献只运行构建；主分支三个架构构建均成功后，发布对应提交的版本。
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: desktop
     runs-on: ubuntu-latest
@@ -54,7 +64,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: release-artifacts
-      - name: 发布两个原生构建和校验清单
+      - name: 发布三个原生构建和校验清单
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/release.mjs publish "$GITHUB_SHA" release-artifacts

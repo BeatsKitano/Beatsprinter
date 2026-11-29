@@ -8,7 +8,7 @@
 
 Beatsprinter 是一款独立的开源浏览器打印助手。网站把 PDF、SVG 或 PNG 交给本地 Go 服务，用户在 Wails 桌面窗口查看本机任务。支持标签和普通文档，打印使用用户已配置的系统队列。
 
-所有正式构建均在 [GitHub Releases](https://github.com/BeatsKitano/Beatsprinter/releases) 提供 macOS Apple Silicon 压缩包、Windows x64 可执行文件和 SHA-256 清单。维护者在仓库根目录执行 `node scripts/release.mjs archive` 可下载并核对全部版本，原件按版本保存在 `dist/releases/`。
+从 v0.1.8 起，每版均在 [GitHub Releases](https://github.com/BeatsKitano/Beatsprinter/releases) 提供 macOS Apple Silicon 压缩包、Windows x64 和 Windows ARM64 可执行文件和 SHA-256 清单。Windows 用户可在「设置 → 系统 → 系统信息」查看系统类型，ARM 处理器选择 ARM64，Intel / AMD 64 位处理器选择 x64。维护者在仓库根目录执行 `node scripts/release.mjs archive` 可下载并核对全部版本，原件按版本保存在 `dist/releases/`。
 
 ### 运行与构建
 
@@ -68,7 +68,7 @@ Wails 3.1 的 YAML 构建需要此开关，成功后可在构建日志的 Output
 
 Beatsprinter is an independent, open-source browser print assistant. Websites send PDF, SVG or PNG documents to a local Go service. Users inspect jobs in a Wails desktop window. Labels and office documents print through the configured operating-system queues.
 
-Each published version on [GitHub Releases](https://github.com/BeatsKitano/Beatsprinter/releases) includes a macOS Apple Silicon ZIP, a Windows x64 executable and SHA-256 checksums. Maintainers can run `node scripts/release.mjs archive` from a clone to download, verify and retain each version in `dist/releases/`.
+Starting with v0.1.8, each release on [GitHub Releases](https://github.com/BeatsKitano/Beatsprinter/releases) includes a macOS Apple Silicon ZIP, native Windows x64 and ARM64 executables, and SHA-256 checksums. Check **Settings → System → About → System type** on Windows to choose the matching download. Maintainers can run `node scripts/release.mjs archive` from a clone to download, verify and retain each version in `dist/releases/`.
 
 ### Run and build
 
