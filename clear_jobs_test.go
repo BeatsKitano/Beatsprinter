@@ -19,14 +19,14 @@ func TestClearTasksPartialSystemResult(t *testing.T) {
 	}
 	defer store.Close()
 	d := &Desktop{store: store, clearContext: context.Background()}
-	if _, err := store.EnqueueTestPage("一号打印机"); err != nil {
+	if _, err := store.EnqueueTestPage("一号打印机", "60x40", 1); err != nil {
 		t.Fatal(err)
 	}
 	preview, err := d.PreviewClearJobs()
 	if err != nil {
 		t.Fatal(err)
 	}
-	newer, err := store.EnqueueTestPage("二号打印机")
+	newer, err := store.EnqueueTestPage("二号打印机", "60x40", 1)
 	if err != nil {
 		t.Fatal(err)
 	}

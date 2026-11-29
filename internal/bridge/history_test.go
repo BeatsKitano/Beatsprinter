@@ -200,7 +200,7 @@ func TestJobArrivalNotification(t *testing.T) {
 		t.Fatalf("重启后本机接单时间或浏览器回执异常：%+v，%v", persisted, err)
 	}
 	check()
-	if _, err := store.EnqueueTestPage("virtual"); err != nil {
+	if _, err := store.EnqueueTestPage("virtual", "60x40", 1); err != nil {
 		t.Fatal(err)
 	}
 	check("virtual")

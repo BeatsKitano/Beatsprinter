@@ -82,10 +82,15 @@ func (s *Store) clearPlan(tx *bolt.Tx, seq uint64) (ClearPlan, []record, error) 
 
 func (s *Store) PreviewClear() (ClearPlan, error) {
 	var plan ClearPlan
-	err := s.db.View(func(tx *bolt.Tx) error {
+	err := s.db.Update(func(tx *bolt.Tx) error {
+		seq := tx.Bucket(jobs).Sequence()
 		var err error
-		plan, _, err = s.clearPlan(tx, tx.Bucket(jobs).Sequence())
-		return err
+		plan, _, err = s.clearPlan(tx, seq)
+		if err != nil {
+			return err
+		}
+		// 预览前后的点击必须能分别清空和保留，因此冻结预览范围内的合并。
+		return tx.Bucket([]byte("queue-metadata")).Put(clearPreviewSeq, binary.BigEndian.AppendUint64(nil, seq))
 	})
 	return plan, err
 }

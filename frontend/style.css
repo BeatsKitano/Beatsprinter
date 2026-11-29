@@ -165,6 +165,11 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
 /* 首页沿用桌面列表的单层结构；设置分组以画布底色区分，不额外描边。 */
 .workspace #home-page { display: flex; flex-direction: column; max-width: none; padding: 0; min-height: 100%; background: var(--surface); }
 #home-page .section-heading { margin: 0; padding: 12px 16px; gap: 6px; border-bottom: 1px solid var(--line); }
+/* 测试参数位于表头上方。窄窗口允许换行，张数标签明确多选时的计数单位。 */
+.test-options { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 7px 16px; border-bottom: 1px solid var(--separator); }
+.test-options label { display: inline-flex; align-items: center; gap: 6px; color: var(--secondary); font-size: 12px; }
+.test-options select, .test-options input { color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; font: inherit; height: 26px; padding: 2px 6px; }
+.test-options input { width: 55px; }
 .device-list { flex: 1; border-radius: 0; }
 .list-footer { padding: 5px 16px; border-top: 1px solid var(--separator); background: var(--subtle); }
 #home-page > p:not(:empty) { padding: 5px 16px; }

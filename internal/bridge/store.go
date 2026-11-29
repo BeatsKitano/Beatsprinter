@@ -61,14 +61,16 @@ type Job struct {
 	Code       string    `json:"errorCode,omitempty"`
 	Created    time.Time `json:"created"`
 	Updated    time.Time `json:"updated"`
-	AcceptedAt time.Time `json:"acceptedAt,omitzero"` // 仅失败后重新接单时另记，首次接单沿用 Created。
+	TestCopies int       `json:"testCopies,omitempty"` // 桌面测试回执显示同一系统作业的总份数。
+	AcceptedAt time.Time `json:"acceptedAt,omitzero"`  // 仅失败后重新接单时另记，首次接单沿用 Created。
 }
 type record struct {
 	Job
-	Options printing.Options
-	Digest  string
-	Seq     uint64
-	Length  int
+	Options     printing.Options
+	Digest      string
+	Seq         uint64
+	Length      int
+	TestReadyAt time.Time `json:",omitzero"` // 桌面单张测试的合并截止时间，重启后继续使用。
 }
 type Store struct {
 	db        *bolt.DB
@@ -299,16 +301,20 @@ func removeJob(tx *bolt.Tx, r record, now, protectedUntil time.Time) error {
 	return tx.Bucket(jobs).Delete(k)
 }
 
-// 任务号与站点组成唯一键。检查预算、去重和持久写入同一事务，让并发重试只占一单。
-func (s *Store) enqueue(origin, id string, opt printing.Options, data []byte) (Job, error) {
-	var r record
-	opt.SpoolTitle = "" // 系统标题只从本机的持久序号生成，不参与调用方内容指纹。
+func contentDigest(opt printing.Options, data []byte) string {
+	opt.SpoolTitle = ""
 	opts, _ := json.Marshal(opt)
 	h := sha256.New()
 	h.Write(opts)
 	h.Write([]byte{0})
 	h.Write(data)
-	sum := hex.EncodeToString(h.Sum(nil))
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+// 任务号与站点组成唯一键。检查预算、去重和持久写入同一事务，让并发重试只占一单。
+func (s *Store) enqueue(origin, id string, opt printing.Options, data []byte) (Job, error) {
+	var r record
+	sum := contentDigest(opt, data)
 	err := s.db.Update(func(tx *bolt.Tx) error {
 		b := tx.Bucket(jobs)
 		k := key(origin, id)
@@ -333,6 +339,17 @@ func (s *Store) enqueue(origin, id string, opt printing.Options, data []byte) (J
 		active, total := 0, len(data)
 		originActive, originBytes := 0, len(data)
 		now := time.Now()
+		if origin == desktopOrigin && opt.Copies == 1 {
+			merged, err := s.mergeTestClick(tx, list, opt, data, now)
+			if err != nil {
+				return err
+			}
+			if merged != nil {
+				r = *merged
+				tx.OnCommit(func() { s.notifyArrival(opt.Printer) })
+				return nil
+			}
+		}
 		for _, old := range list {
 			switch old.State {
 			case queued, preparing, submitting:
@@ -365,6 +382,12 @@ func (s *Store) enqueue(origin, id string, opt printing.Options, data []byte) (J
 		}
 		opt.SpoolTitle = printing.SpoolTitle(s.instance, seq)
 		r = record{Job: Job{ID: id, Origin: origin, Printer: opt.Printer, State: queued, Created: created, Updated: now, AcceptedAt: acceptedAt}, Options: opt, Digest: sum, Seq: seq, Length: len(data)}
+		if origin == desktopOrigin {
+			r.TestCopies = opt.Copies
+		}
+		if origin == desktopOrigin && opt.Copies == 1 {
+			r.TestReadyAt = now.Add(testClickGap)
+		}
 		if err := tx.Bucket(bodies).Put(k, data); err != nil {
 			return err
 		}

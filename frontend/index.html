@@ -55,6 +55,14 @@
             </details>
           </div>
         </div>
+        <div class="test-options" role="group" aria-label="测试页设置">
+          <label>标签尺寸<select id="test-size">
+            <option value="100x80">100 × 80 mm</option>
+            <option value="60x40" selected>60 × 40 mm</option>
+            <option value="40x30">40 × 30 mm</option>
+          </select></label>
+          <label>每台张数<input id="test-copies" type="number" min="1" max="100" step="1" value="1" required title="每台 1–100 张"></label>
+        </div>
         <div class="panel device-list">
           <table aria-labelledby="printer-title">
             <colgroup><col class="select-col"><col><col class="status-col"><col class="history-col"></colgroup>

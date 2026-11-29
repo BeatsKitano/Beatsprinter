@@ -194,7 +194,7 @@ func TestOriginQueueBudgetsAndRetryAtCapacity(t *testing.T) {
 	if err := queue(site, "0", data); err != nil {
 		t.Fatalf("重复任务不应占用新名额：%v", err)
 	}
-	if _, err := s.EnqueueTestPage("虚拟打印机"); err != nil {
+	if _, err := s.EnqueueTestPage("虚拟打印机", "60x40", 1); err != nil {
 		t.Fatalf("单站满额影响桌面任务：%v", err)
 	}
 

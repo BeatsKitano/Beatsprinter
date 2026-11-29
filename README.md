@@ -12,7 +12,7 @@ Beatsprinter 是一款独立的开源浏览器打印助手。网站把 PDF、SVG
 
 ### 图解：从安装到第一张打印任务
 
-**1. 勾选打印机，点右上角「打印测试页」。** 每台勾选的设备各收到一张测试页。点击「最近任务」列的时间可查看这台打印机的记录。图中设备和任务均为示例。
+**1. 勾选打印机，点右上角「打印测试页」。** 选择标签尺寸和每台张数（1–100），每台勾选的设备各收到所选张数。点击「最近任务」列的时间可查看这台打印机的记录。图中设备和任务均为示例。
 
 ![桌面打印机表格显示勾选框、在线状态和最近任务时间，右上角可打印测试页](docs/images/desktop-printers.png)
 
@@ -126,7 +126,7 @@ Wails 3.1 的 YAML 构建需要此开关，成功后可在构建日志的 Output
 
 ![在打印机页预览清理范围并确认清空](docs/images/clear-tasks.png)
 
-在侧栏选择「打印机」，勾选一台或多台设备，再点右上角的「打印测试页」。每台选中设备各收到一份四语 PDF，含中文、英文、日文、法文的 5、7.5、10.5 pt 字样及 20 mm 标尺。测试页按 60 × 40 mm 提交，请装入对应标签。安装或更换打印机后可刷新列表。
+在侧栏选择「打印机」，勾选一台或多台设备，选择标签尺寸和每台张数（1–100），再点右上角的「打印测试页」。每台选中设备按设定张数打印同一份四语 PDF，含中文、英文、日文、法文的 5、7.5、10.5 pt 字样及 20 mm 标尺。可选 100 × 80、60 × 40 和 40 × 30 mm，默认 60 × 40 mm、每台 1 张。连续点击单张测试时，助手逐次保存点击，同一台设备的同尺寸样张在相邻 2 秒内合并份数，从首击算起最多等待 4 秒。直接指定多张可立即派单。
 
 列表可见时，连接提示在每次查询结束 5 秒后刷新。USB 设备可按身份核对，驱动信息不足时显示「未知」。在线、离线和未知均可勾选。接收新任务时，对应打印机行短暂亮起，窗口显示蓝点，macOS 菜单栏打印机旁的单色圆点短暂闪动，Windows 托盘显示蓝点。
 
@@ -204,7 +204,7 @@ Starting with v0.1.8, each release on [GitHub Releases](https://github.com/Beats
 
 ### Illustrated quick start
 
-1. Select one or more printers, then click **打印测试页** (Print test page) in the upper-right corner to send one page to each. Click a time in **最近任务** (Latest job) for that printer’s history. The screenshots use sample devices and jobs.
+1. Select one or more printers, then click **打印测试页** (Print test page) in the upper-right corner to print the selected sample and copy count on each device. Click a time in **最近任务** (Latest job) for that printer’s history. The screenshots use sample devices and jobs.
 
    ![Desktop printer list with checkboxes, connection hints, and latest job times](docs/images/desktop-printers.png)
 
@@ -246,7 +246,7 @@ Closing the window keeps the assistant running and processing print jobs. On mac
 
 ### Find printers and print a test page
 
-Choose **打印机** (Printers) in the sidebar, select one or more devices and click **打印测试页** (Print test page) in the toolbar. Each selected device receives one PDF with Chinese, English, Japanese and French samples at 5, 7.5 and 10.5 pt and a 20 mm ruler. The test job requests a 60 × 40 mm page. Load matching stock. Refresh the list after adding or changing printers.
+Choose **打印机** (Printers) in the sidebar, select one or more devices, choose the label size and copies per printer (1–100), then click **打印测试页** (Print test page) in the toolbar. Each selected device receives one PDF with Chinese, English, Japanese and French samples at 5, 7.5 and 10.5 pt and a 20 mm ruler. Choose 100 × 80, 60 × 40 or 40 × 30 mm. The default is 60 × 40 mm and one copy per printer. Single-copy clicks for the same device and sample are saved immediately and combined when less than two seconds apart, for up to four seconds from the first click. An explicit multi-copy request is dispatched immediately.
 
 Connection hints refresh five seconds after each check while the list is visible. A USB identity can confirm attachment. Where the driver provides insufficient evidence, the state is unknown. Printers in any state can be selected. When the assistant accepts a job, the corresponding printer row briefly lights up and the window shows a blue activity dot. The macOS menu bar printer pulses a monochrome dot that follows the system appearance. The Windows tray pulses a blue dot.
 

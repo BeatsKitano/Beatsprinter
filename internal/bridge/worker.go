@@ -122,13 +122,25 @@ func (w *Worker) loop(ctx context.Context, store dispatchStore, prepare Prepare)
 			delete(active, <-finished)
 		}
 	}()
+	var deadline <-chan time.Time
+	var timer *time.Timer
+	defer func() {
+		if timer != nil {
+			timer.Stop()
+		}
+	}()
 	for {
 		select {
 		case <-ctx.Done():
 			return
+		case <-deadline:
 		case <-w.wake:
 		case printer := <-finished:
 			delete(active, printer)
+		}
+		if timer != nil {
+			timer.Stop()
+			deadline = nil
 		}
 		if ctx.Err() != nil {
 			return
@@ -146,8 +158,23 @@ func (w *Worker) loop(ctx context.Context, store dispatchStore, prepare Prepare)
 			return // 只有退出助手才会取消存储重试。
 		}
 		sort.Slice(list, func(i, j int) bool { return list[i].Seq < list[j].Seq })
+		// 同台后续任务已入队时，前一批立即封口，按原顺序提交。
+		last := make(map[string]uint64)
+		for _, r := range list {
+			if r.State == queued {
+				last[r.Printer] = r.Seq
+			}
+		}
+		var next time.Time
+		now := time.Now()
 		for _, r := range list {
 			if r.State != queued || active[r.Printer] || ctx.Err() != nil {
+				continue
+			}
+			if last[r.Printer] == r.Seq && now.Before(r.TestReadyAt) {
+				if next.IsZero() || r.TestReadyAt.Before(next) {
+					next = r.TestReadyAt
+				}
 				continue
 			}
 			active[r.Printer] = true
@@ -155,6 +182,14 @@ func (w *Worker) loop(ctx context.Context, store dispatchStore, prepare Prepare)
 				defer func() { finished <- r.Printer }()
 				w.dispatch(ctx, store, r, prepare)
 			}()
+		}
+		if !next.IsZero() {
+			if timer == nil {
+				timer = time.NewTimer(time.Until(next))
+			} else {
+				timer.Reset(time.Until(next))
+			}
+			deadline = timer.C
 		}
 	}
 }

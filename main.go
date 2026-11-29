@@ -155,14 +155,14 @@ func (d *Desktop) PrinterStatuses() ([]printing.Printer, error) {
 }
 
 // PrintTestPage 在写入成功后唤醒调度器。返回的回执表示助手已经接单。
-func (d *Desktop) PrintTestPage(printer string) (bridge.Job, error) {
+func (d *Desktop) PrintTestPage(printer, paper string, copies int) (bridge.Job, error) {
 	if err := d.ready(); err != nil {
 		return bridge.Job{}, err
 	}
 	if err := d.worker.Err(); err != nil {
 		return bridge.Job{}, err
 	}
-	job, err := d.store.EnqueueTestPage(printer)
+	job, err := d.store.EnqueueTestPage(printer, paper, copies)
 	if err == nil {
 		d.worker.Wake()
 	}

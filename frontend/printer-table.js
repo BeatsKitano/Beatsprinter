@@ -32,18 +32,22 @@ export function setupPrinterTable(call, refreshState) {
   const dialog = el("history-dialog");
   const printButton = el("print-selected");
   const refreshButton = el("refresh-printers");
+  const paper = el("test-size");
+  const quantity = el("test-copies");
   const selected = new Set();
   const rows = new Map();
   let devices = [];
   let history = new Map();
   let listReady = false;
-  let sending = false;
+  // 只把本地接单请求排成点击顺序，系统打印和历史刷新各自异步。
+  let acceptance = Promise.resolve();
+  let pendingClicks = 0;
   let openId = null;
   let historySignature = null;
 
   function showSelection() {
     el("print-selected-label").textContent = selected.size > 1 ? "打印测试页（" + selected.size + "）" : "打印测试页";
-    printButton.disabled = sending || !listReady || selected.size === 0;
+    printButton.disabled = !listReady || selected.size === 0;
   }
 
   // 弹窗保留正在阅读的详情和焦点。其他打印机的记录更新无需重建当前弹窗。
@@ -75,6 +79,7 @@ export function setupPrinterTable(call, refreshState) {
       summary.append(time, source, status);
       const detail = node("dl", "", "job-detail");
       detail.append(node("dt", "任务号"), node("dd", job.id, "job-id"));
+      if (job.testCopies) detail.append(node("dt", "张数"), node("dd", job.testCopies + " 张"));
       if (job.origin) detail.append(node("dt", "来源"), node("dd", job.origin));
       if (job.detail) detail.append(node("dt", "回执"), node("dd", job.detail));
       row.append(summary, detail);
@@ -264,28 +269,33 @@ export function setupPrinterTable(call, refreshState) {
     }
   }
   refreshButton.onclick = loadPrinters;
-  printButton.onclick = async event => {
-    if (printButton.disabled || event.detail > 1) return;
+  printButton.onclick = () => {
+    if (printButton.disabled || !quantity.reportValidity()) return;
+    const template = paper.value;
+    const copies = quantity.valueAsNumber;
     const targets = [...selected];
-    const failures = [];
-    sending = true;
-    showSelection();
-    el("test-receipt").textContent = "";
-    try {
-      for (const id of targets) {
-        try { await call("PrintTestPage", id); }
-        catch (error) { failures.push(id + "：" + String(error?.message || error)); }
+    const receipt = el("test-receipt");
+    pendingClicks++;
+    receipt.textContent = "正在接收测试页…";
+    // 先快照勾选和张数，再按点击顺序落盘。双击、三击与键盘点击都各算一次。
+    acceptance = acceptance.then(async () => {
+      const results = await Promise.allSettled(targets.map(id => call("PrintTestPage", id, template, copies)));
+      const messages = [];
+      let count = 0;
+      for (const [i, result] of results.entries()) {
+        if (result.status === "rejected") {
+          messages.push(targets[i] + "：" + String(result.reason?.message || result.reason));
+          continue;
+        }
+        count++;
+        if (result.value.testCopies > copies) messages.push(targets[i] + " 已合并为 " + result.value.testCopies + " 张。");
       }
-      const count = targets.length - failures.length;
-      el("test-receipt").textContent = [
-        count ? "已接收 " + count + " 张测试页。" : "",
-        ...failures,
-      ].join(" ");
-      await refreshState();
-    } finally {
-      sending = false;
-      showSelection();
-    }
+      pendingClicks--;
+      if (count) messages.unshift("已接收 " + count + " 台打印机的任务，每台 " + copies + " 张，共 " + count * copies + " 张。");
+      if (pendingClicks) messages.push("待接收 " + pendingClicks + " 次点击。");
+      receipt.textContent = messages.join(" ");
+      void refreshState();
+    });
   };
   showSelection();
   return {loadPrinters, setJobs, pulse, refreshConnections};
