@@ -61,12 +61,15 @@ func TestDesktopPrinterWorkspace(t *testing.T) {
 		expect("document.documentElement.dataset.appearance === '" + size.theme + "'")
 		click("#printers tr:first-child input")
 		click("#printers tr:nth-child(2) input")
+		expect("document.querySelector('#test-options').hidden")
+		click("#print-selected")
+		expect("document.querySelector('#test-size').checkVisibility() && document.querySelector('#test-copies').checkVisibility() && document.activeElement.id === 'test-size' && window.desktopFixture.submissions.length === 0")
 		expect("document.querySelector('#test-size').value === '60x40' && document.querySelector('#test-copies').value === '1'")
 		if _, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`(() => {
 			const copies = document.querySelector('#test-copies');
 			for (const invalid of ['', '0', '1.5', '101']) {
 				copies.value = invalid;
-				document.querySelector('#print-selected').click();
+				document.querySelector('#test-confirm').click();
 				if (window.desktopFixture.submissions.length) return false;
 			}
 			return true;
@@ -74,16 +77,17 @@ func TestDesktopPrinterWorkspace(t *testing.T) {
 			t.Fatal(err)
 		}
 		expect("window.desktopFixture.submissions.length === 0")
-		if _, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`document.querySelector('#test-size').value = '80x100'; document.querySelector('#test-copies').value = '3'; true`)); err != nil {
+		if _, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`document.querySelector('#test-size').value = '80x100'; document.querySelector('#test-copies').value = '3'; document.querySelector('#test-copies').dispatchEvent(new Event('input')); true`)); err != nil {
 			t.Fatal(err)
 		}
-		click("#print-selected")
+		expect("document.querySelector('#test-confirm').textContent.includes('共 6 张')")
+		click("#test-confirm")
 		expect("JSON.stringify(window.desktopFixture.submissions) === JSON.stringify([['office','80x100',3],['warehouse','80x100',3]]) && document.querySelector('#test-receipt').textContent.includes('共 6 张')")
 		// 第一笔仍在等待 Wails 回执时连点三次；数字变化按当时的选择快照。
 		if _, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`(() => {
 			const fixture = window.desktopFixture;
 			fixture.acceptanceGate = new Promise(resolve => fixture.release = resolve);
-			const button = document.querySelector('#print-selected');
+			const button = document.querySelector('#test-confirm');
 			for (const n of [1, 2, 3]) {
 				document.querySelector('#test-copies').value = String(n);
 				button.dispatchEvent(new MouseEvent('click', {detail:n}));
@@ -92,7 +96,7 @@ func TestDesktopPrinterWorkspace(t *testing.T) {
 		})()`)); err != nil {
 			t.Fatal(err)
 		}
-		expect("window.desktopFixture.submissions.length === 4 && !document.querySelector('#print-selected').disabled")
+		expect("window.desktopFixture.submissions.length === 4 && !document.querySelector('#test-confirm').disabled")
 		if _, err := chromedp.Run(ctx, chromedp.Evaluate[bool]("window.desktopFixture.release(); true")); err != nil {
 			t.Fatal(err)
 		}

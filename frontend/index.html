@@ -46,7 +46,7 @@
           <h1 id="printer-title">打印机</h1>
           <div class="commands">
             <button id="refresh-printers" type="button" title="刷新列表" aria-label="刷新列表"><svg class="icon" aria-hidden="true"><use href="./icons.svg#refresh"></use></svg><span>刷新列表</span></button>
-            <button id="print-selected" class="primary" type="button" disabled><svg class="icon" aria-hidden="true"><use href="./icons.svg#printer"></use></svg><span id="print-selected-label">打印测试页</span></button>
+            <button id="print-selected" aria-controls="test-options" aria-expanded="false" class="primary" type="button" disabled><svg class="icon" aria-hidden="true"><use href="./icons.svg#printer"></use></svg><span id="print-selected-label">打印测试页</span></button>
             <details id="printer-actions">
               <summary id="printer-more" aria-label="更多操作" title="更多操作">⋯</summary>
               <div class="printer-actions-list">
@@ -55,13 +55,14 @@
             </details>
           </div>
         </div>
-        <div class="test-options" role="group" aria-label="测试页设置">
+        <div id="test-options" class="test-options" hidden role="group" aria-label="测试页设置">
           <label>内容尺寸<select id="test-size">
             <option value="80x100">80 × 100 mm</option>
             <option value="60x40" selected>60 × 40 mm</option>
             <option value="40x30">40 × 30 mm</option>
           </select></label>
           <label>每台张数<input id="test-copies" type="number" min="1" max="100" step="1" value="1" required title="每台 1–100 张"></label>
+          <button type="button" id="test-confirm" class="primary"><svg class="icon" aria-hidden="true"><use href="./icons.svg#printer"></use></svg><span id="test-confirm-label">开始打印</span></button>
         </div>
         <div class="panel device-list">
           <table aria-labelledby="printer-title">

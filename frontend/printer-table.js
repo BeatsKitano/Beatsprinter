@@ -45,9 +45,23 @@ export function setupPrinterTable(call, refreshState) {
   let openId = null;
   let historySignature = null;
 
+  const options = el("test-options");
+  const confirm = el("test-confirm");
+  function setOptionsOpen(open) {
+    options.hidden = !open;
+    printButton.setAttribute("aria-expanded", String(open));
+    if (open) paper.focus();
+  }
+  function showTotal() {
+    const total = selected.size * quantity.valueAsNumber;
+    el("test-confirm-label").textContent = quantity.validity.valid && total > 0 ? "开始打印（共 " + total + " 张）" : "开始打印";
+  }
+  quantity.oninput = showTotal;
   function showSelection() {
     el("print-selected-label").textContent = selected.size > 1 ? "打印测试页（" + selected.size + "）" : "打印测试页";
     printButton.disabled = !listReady || selected.size === 0;
+    if (printButton.disabled) setOptionsOpen(false);
+    showTotal();
   }
 
   // 弹窗保留正在阅读的详情和焦点。其他打印机的记录更新无需重建当前弹窗。
@@ -269,8 +283,10 @@ export function setupPrinterTable(call, refreshState) {
     }
   }
   refreshButton.onclick = loadPrinters;
-  printButton.onclick = () => {
-    if (printButton.disabled || !quantity.reportValidity()) return;
+  // 打开设置只展示参数。只有用户点击“开始打印”才创建任务。
+  printButton.onclick = () => setOptionsOpen(options.hidden);
+  confirm.onclick = () => {
+    if (options.hidden || printButton.disabled || !quantity.reportValidity()) return;
     const template = paper.value;
     const copies = quantity.valueAsNumber;
     const targets = [...selected];
