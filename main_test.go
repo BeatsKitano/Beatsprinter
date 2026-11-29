@@ -22,7 +22,7 @@ func TestDesktopPrintTestPage(t *testing.T) {
 		width, height float64
 		copies        int
 	}{
-		{"60x40", 60, 40, 1}, {"100x80", 100, 80, 3}, {"40x30", 40, 30, 100},
+		{"60x40", 60, 40, 1}, {"80x100", 80, 100, 3}, {"40x30", 40, 30, 100},
 	} {
 		t.Run(tc.paper, func(t *testing.T) {
 			store, err := bridge.Open(filepath.Join(t.TempDir(), "queue.db"))

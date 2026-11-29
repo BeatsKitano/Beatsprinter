@@ -21,7 +21,7 @@ var testPageSamples = map[string]struct {
 	size printing.Size
 	path string
 }{
-	"100x80": {printing.Size{Width: 100, Height: 80}, "samples/100x80.pdf"},
+	"80x100": {printing.Size{Width: 80, Height: 100}, "samples/80x100.pdf"},
 	"60x40":  {printing.Size{Width: 60, Height: 40}, "testpage.pdf"},
 	"40x30":  {printing.Size{Width: 40, Height: 30}, "samples/40x30.pdf"},
 }

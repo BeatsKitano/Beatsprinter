@@ -28,7 +28,7 @@ var demoAssets = map[string]string{
 	"/printer-status.js": "frontend/printer-status.js",
 	"/theme.js":          "frontend/theme.js", "/style.css": "frontend/style.css", "/icon.png": "frontend/icon.png",
 	"/icons.svg": "frontend/icons.svg", "/client.js": "sdk/client.js", "/testpage.pdf": "internal/bridge/testpage.pdf",
-	"/samples/100x80.pdf": "internal/bridge/samples/100x80.pdf", "/samples/40x30.pdf": "internal/bridge/samples/40x30.pdf",
+	"/samples/80x100.pdf": "internal/bridge/samples/80x100.pdf", "/samples/40x30.pdf": "internal/bridge/samples/40x30.pdf",
 	"/websocket.js":  "sdk/websocket.js",
 	"/print-task.js": "sdk/print-task.js", "/print-task.d.ts": "sdk/print-task.d.ts",
 	"/client.d.ts": "sdk/client.d.ts", "/printer-status.d.ts": "frontend/printer-status.d.ts",

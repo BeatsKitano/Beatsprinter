@@ -329,11 +329,11 @@ func TestBrowserDemoRoundTrip(t *testing.T) {
 		width, height                float64
 	}{
 		{"auto", "pdf", "application/pdf", 1, 60, 40},
-		{"http", "pdf", "application/pdf", 3, 100, 80},
+		{"http", "pdf", "application/pdf", 3, 80, 100},
 		{"ws", "pdf", "application/pdf", 2, 40, 30},
 		{"ws", "svg", "image/svg+xml", 100, 60, 40},
 		{"http", "svg", "image/svg+xml", 1, 40, 30},
-		{"ws", "svg", "image/svg+xml", 1, 100, 80},
+		{"ws", "svg", "image/svg+xml", 1, 80, 100},
 	} {
 		if _, err := chromedp.Run(ctx, chromedp.Navigate(web.URL+"/?transport="+tc.transport)); err != nil {
 			t.Fatal(err)

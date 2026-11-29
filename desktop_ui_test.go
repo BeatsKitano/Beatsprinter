@@ -74,11 +74,11 @@ func TestDesktopPrinterWorkspace(t *testing.T) {
 			t.Fatal(err)
 		}
 		expect("window.desktopFixture.submissions.length === 0")
-		if _, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`document.querySelector('#test-size').value = '40x30'; document.querySelector('#test-copies').value = '3'; true`)); err != nil {
+		if _, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`document.querySelector('#test-size').value = '80x100'; document.querySelector('#test-copies').value = '3'; true`)); err != nil {
 			t.Fatal(err)
 		}
 		click("#print-selected")
-		expect("JSON.stringify(window.desktopFixture.submissions) === JSON.stringify([['office','40x30',3],['warehouse','40x30',3]]) && document.querySelector('#test-receipt').textContent.includes('共 6 张')")
+		expect("JSON.stringify(window.desktopFixture.submissions) === JSON.stringify([['office','80x100',3],['warehouse','80x100',3]]) && document.querySelector('#test-receipt').textContent.includes('共 6 张')")
 		// 第一笔仍在等待 Wails 回执时连点三次；数字变化按当时的选择快照。
 		if _, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`(() => {
 			const fixture = window.desktopFixture;

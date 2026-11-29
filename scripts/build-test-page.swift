@@ -73,6 +73,6 @@ func writeSample(width: Int, height: Int, file: String) {
     pdf.closePDF()
 }
 
-writeSample(width: 100, height: 80, file: "internal/bridge/samples/100x80.pdf")
+writeSample(width: 80, height: 100, file: "internal/bridge/samples/80x100.pdf")
 writeSample(width: 60, height: 40, file: "internal/bridge/testpage.pdf")
 writeSample(width: 40, height: 30, file: "internal/bridge/samples/40x30.pdf")

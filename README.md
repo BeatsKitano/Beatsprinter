@@ -126,7 +126,7 @@ Wails 3.1 的 YAML 构建需要此开关，成功后可在构建日志的 Output
 
 ![在打印机页预览清理范围并确认清空](docs/images/clear-tasks.png)
 
-在侧栏选择「打印机」，勾选一台或多台设备，选择标签尺寸和每台张数（1–100），再点右上角的「打印测试页」。每台选中设备按设定张数打印同一份四语 PDF，含中文、英文、日文、法文的 5、7.5、10.5 pt 字样及 20 mm 标尺。可选 100 × 80、60 × 40 和 40 × 30 mm，默认 60 × 40 mm、每台 1 张。连续点击单张测试时，助手逐次保存点击，同一台设备的同尺寸样张在相邻 2 秒内合并份数，从首击算起最多等待 4 秒。直接指定多张可立即派单。
+在侧栏选择「打印机」，勾选一台或多台设备，选择标签尺寸和每台张数（1–100），再点右上角的「打印测试页」。每台选中设备按设定张数打印同一份四语 PDF，含中文、英文、日文、法文的 5、7.5、10.5 pt 字样及 20 mm 标尺。可选 80 × 100、60 × 40 和 40 × 30 mm，默认 60 × 40 mm、每台 1 张。连续点击单张测试时，助手逐次保存点击，同一台设备的同尺寸样张在相邻 2 秒内合并份数，从首击算起最多等待 4 秒。直接指定多张可立即派单。
 
 列表可见时，连接提示在每次查询结束 5 秒后刷新。USB 设备可按身份核对，驱动信息不足时显示「未知」。在线、离线和未知均可勾选。接收新任务时，对应打印机行短暂亮起，窗口显示蓝点，macOS 菜单栏打印机旁的单色圆点短暂闪动，Windows 托盘显示蓝点。
 
@@ -138,7 +138,7 @@ Wails 3.1 的 YAML 构建需要此开关，成功后可在构建日志的 Output
 
 1. 在助手侧栏选择「本地服务 → 运行网页测试」，默认浏览器会打开本机示例，无需 Node.js。点击侧栏「打印机」可回到列表。
 2. 设置中可查看服务状态、地址、端口、依赖和版本说明。打印 API 监听回环端口 17861，网页测试服务按需启动，首选 17862，被占用时显示实际分配的端口。测试结束后点「停止测试」释放端口，业务网站仍可打印。同页显示主进程当前及本次启动以来的峰值驻留内存（MiB），浏览器和渲染子进程单独计量。
-3. 选择打印机及标签尺寸（100 × 80、60 × 40 或 40 × 30 mm），然后选择四语 PDF 或 SVG。默认尺寸为 60 × 40 mm。输入 1–100 的整数（默认 1），点击「打印标签」。点击「查询上次任务」可读取同一任务的回执。
+3. 选择打印机及标签尺寸（80 × 100、60 × 40 或 40 × 30 mm），然后选择四语 PDF 或 SVG。默认尺寸为 60 × 40 mm。输入 1–100 的整数（默认 1），点击「打印标签」。点击「查询上次任务」可读取同一任务的回执。
 4. 点击打印机行的「最近任务」查看回执。若显示“请核对出纸”，先查看实物和系统队列，再决定是否补打。
 
 打开侧栏「网页集成 → 下载示例」，将 ZIP 解压并部署到网站的同一目录，通过 HTTP(S) 打开 index.html。复用其中的 `bindPrinterSelect(client, select)`，调用 `refresh()` 后即可按名称选择打印机并持续看到在线、离线或未知。组件卸载时调用 `dispose()`。
@@ -212,7 +212,7 @@ Starting with v0.1.8, each release on [GitHub Releases](https://github.com/Beats
 
    ![Integration settings showing the download button and the TypeScript-first selector](docs/images/integration-settings.png)
 
-3. Open **本地服务 → 运行网页测试** (Local service → Run web test), select a printer, choose the label size (100 × 80, 60 × 40 or 40 × 30 mm), document format and copy count, then click **打印标签** (Print). Use **查询上次任务** to check the receipt.
+3. Open **本地服务 → 运行网页测试** (Local service → Run web test), select a printer, choose the label size (80 × 100, 60 × 40 or 40 × 30 mm), document format and copy count, then click **打印标签** (Print). Use **查询上次任务** to check the receipt.
 
    ![Local service showing the running demo, Stop button and sample main process memory figures](docs/images/local-services.png)
 
@@ -246,7 +246,7 @@ Closing the window keeps the assistant running and processing print jobs. On mac
 
 ### Find printers and print a test page
 
-Choose **打印机** (Printers) in the sidebar, select one or more devices, choose the label size and copies per printer (1–100), then click **打印测试页** (Print test page) in the toolbar. Each selected device receives one PDF with Chinese, English, Japanese and French samples at 5, 7.5 and 10.5 pt and a 20 mm ruler. Choose 100 × 80, 60 × 40 or 40 × 30 mm. The default is 60 × 40 mm and one copy per printer. Single-copy clicks for the same device and sample are saved immediately and combined when less than two seconds apart, for up to four seconds from the first click. An explicit multi-copy request is dispatched immediately.
+Choose **打印机** (Printers) in the sidebar, select one or more devices, choose the label size and copies per printer (1–100), then click **打印测试页** (Print test page) in the toolbar. Each selected device receives one PDF with Chinese, English, Japanese and French samples at 5, 7.5 and 10.5 pt and a 20 mm ruler. Choose 80 × 100, 60 × 40 or 40 × 30 mm. The default is 60 × 40 mm and one copy per printer. Single-copy clicks for the same device and sample are saved immediately and combined when less than two seconds apart, for up to four seconds from the first click. An explicit multi-copy request is dispatched immediately.
 
 Connection hints refresh five seconds after each check while the list is visible. A USB identity can confirm attachment. Where the driver provides insufficient evidence, the state is unknown. Printers in any state can be selected. When the assistant accepts a job, the corresponding printer row briefly lights up and the window shows a blue activity dot. The macOS menu bar printer pulses a monochrome dot that follows the system appearance. The Windows tray pulses a blue dot.
 
