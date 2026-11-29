@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"image/png"
+	"io"
 	"math"
 	"os"
 	"path/filepath"
@@ -28,6 +29,10 @@ var windowsPDFPool = sync.OnceValues(func() (pdfium.Pool, error) {
 	fonts := filepath.Join(os.Getenv("SystemRoot"), "Fonts")
 	return webassembly.Init(webassembly.Config{
 		MaxTotal: parallelRasterJobs,
+		// GUI 程序可能没有有效的控制台句柄。PDFium 默认绑定 os.Stdout/Stderr，
+		// WASI 在创建实例时就会查询句柄，尚未打开文档便报错。渲染错误走返回值。
+		Stdout: io.Discard,
+		Stderr: io.Discard,
 		// PDFium 模块使用异常处理指令。允许超时中断，并给每个沙箱独立的 512 MiB 上限。
 		RuntimeConfig: wazero.NewRuntimeConfig().
 			WithCoreFeatures(api.CoreFeaturesV2 | experimental.CoreFeaturesExceptionHandling).

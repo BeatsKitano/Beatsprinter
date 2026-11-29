@@ -43,7 +43,14 @@
           <dt>HTTP 打印接口</dt><dd id="settings-api"></dd>
           <dt>WebSocket</dt><dd id="settings-ws"></dd>
           <dt>网页 Demo</dt><dd id="settings-demo"></dd>
+          <dt>任务队列</dt><dd id="settings-queue"></dd>
+          <dt>队列文件</dt><dd id="settings-db"></dd>
         </dl>
+        <details id="queue-recovery" hidden><summary>重建损坏的队列</summary>
+          <p>原队列会完整备份。退出并重新打开助手后将使用空队列。请先核对旧任务的出纸情况。</p>
+          <button id="backup-queue" type="button"><svg class="icon" aria-hidden="true"><use href="./icons.svg#jobs"></use></svg>备份原文件并重建</button>
+        </details>
+        <p id="queue-backup" role="status" hidden></p>
         <p id="settings-error" role="alert"></p>
       </section>
       <section class="panel" aria-labelledby="integration-title">

@@ -98,16 +98,23 @@ func (r *Renderer) Prepare(parent context.Context, opt Options, data []byte) (*P
 		return nil, err
 	}
 	cleanup := func() { _ = os.RemoveAll(dir) }
+	// 准备阶段持有目录，保证解析器报错或 panic 时同样清理正文。
+	// 成功返回后由调度器在系统提交结束时统一调用 Close。
+	handedOff := false
+	defer func() {
+		if !handedOff {
+			cleanup()
+		}
+	}()
 	pdf, err := r.Document(ctx, opt, data, page)
 	if err != nil {
-		cleanup()
 		return nil, err
 	}
 	file, err := prepareSpoolFile(ctx, dir, pdf, page, stock)
 	if err != nil {
-		cleanup()
 		return nil, err
 	}
+	handedOff = true
 	return &Prepared{File: file, Notes: fmt.Sprintf("%s纸型 %.2f×%.2f mm · 100%%", source, page.Width, page.Height),
 		Close: cleanup, Submit: func(ctx context.Context) (string, error) { return spool(ctx, opt, file, page, stock.keyword) }}, nil
 }

@@ -37,6 +37,12 @@ func (a *API) serveSocket(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "助手正在退出", 503)
 		return
 	}
+	origin := r.Header.Get("Origin")
+	if !a.slots.acquire(origin) {
+		writeError(w, issue("socket-limit", "连接数已达上限，请稍后重连", http.StatusTooManyRequests))
+		return
+	}
+	defer a.slots.release(origin)
 	// ServeHTTP 已统一校验本机 Host 和浏览器 Origin，兼容用户允许任意业务站点接入的约定。
 	c, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
 	if err != nil {
@@ -68,7 +74,7 @@ func (a *API) serveSocket(w http.ResponseWriter, r *http.Request) {
 		}
 		// 首个数据帧到达后限制读完单次请求的时间；空闲长连接不占上传名额。
 		deadline := time.AfterFunc(30*time.Second, cancel)
-		reply, err := a.socketCall(ctx, r.Header.Get("Origin"), kind, reader)
+		reply, err := a.socketCall(ctx, origin, kind, reader)
 		deadline.Stop()
 		if err != nil {
 			c.Close(websocket.StatusInvalidFramePayloadData, "请求格式无效")

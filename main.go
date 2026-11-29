@@ -29,13 +29,15 @@ type Desktop struct {
 	renderer     printing.Renderer
 	server       *http.Server
 	startupError string
+	recovery     queueRecovery
 	demoServer   *http.Server
 	demoURL      string
 	demoError    string
 }
 type Console struct {
-	Address string       `json:"address"`
-	Jobs    []bridge.Job `json:"jobs"`
+	Address    string       `json:"address"`
+	QueueError string       `json:"queueError,omitempty"`
+	Jobs       []bridge.Job `json:"jobs"`
 }
 
 // 先独占回环端口，再恢复持久化任务。重复启动的实例不能参与同一队列调度。
@@ -50,7 +52,11 @@ func (d *Desktop) open() error {
 		err = os.MkdirAll(dir, 0700)
 	}
 	if err == nil {
-		d.store, err = bridge.Open(filepath.Join(dir, "queue.db"))
+		d.recovery.path = filepath.Join(dir, "queue.db")
+		d.store, err = bridge.Open(d.recovery.path)
+		if err != nil {
+			d.recovery.inspect(err)
+		}
 	}
 	if err != nil {
 		l.Close()
@@ -91,9 +97,16 @@ func (d *Desktop) State() (Console, error) {
 	if err := d.ready(); err != nil {
 		return s, err
 	}
-	var err error
-	s.Jobs, err = d.store.Recent()
-	return s, err
+	if err := d.worker.Err(); err != nil {
+		s.QueueError = err.Error()
+	}
+	jobs, err := d.store.Recent()
+	if err != nil {
+		s.QueueError = fmt.Sprintf("无法读取任务记录：%v", err)
+	} else {
+		s.Jobs = jobs
+	}
+	return s, nil
 }
 
 // Printers 与网页入口共用系统队列发现逻辑。只在打开窗口或手动刷新时调用，
@@ -118,6 +131,9 @@ func (d *Desktop) PrinterStatuses() ([]printing.Printer, error) {
 // PrintTestPage 在写入成功后唤醒调度器。返回的回执表示助手已经接单。
 func (d *Desktop) PrintTestPage(printer string) (bridge.Job, error) {
 	if err := d.ready(); err != nil {
+		return bridge.Job{}, err
+	}
+	if err := d.worker.Err(); err != nil {
 		return bridge.Job{}, err
 	}
 	job, err := d.store.EnqueueTestPage(printer)
@@ -163,19 +179,26 @@ func setupTray(app *application.App, window *application.WebviewWindow, icon []b
 }
 
 func main() {
+	if err := run(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
 	assets, err := fs.Sub(files, "frontend")
 	if err != nil {
-		panic(err)
+		return err
 	}
 	desktop := &Desktop{}
 	icon, err := files.ReadFile("frontend/icon.png")
 	if err != nil {
-		panic(err)
+		return err
 	}
-	activity, stopActivity := context.WithCancel(context.Background())
-	defer stopActivity()
+	activity := newTrayActivity()
+	defer activity.stop()
 	app := application.New(application.Options{
-		Name: "Beatsprinter", Icon: icon, OnShutdown: stopActivity,
+		Name: "Beatsprinter", Icon: icon, OnShutdown: activity.stop,
 		Services: []application.Service{application.NewService(desktop)},
 		Assets:   application.AssetOptions{Handler: application.BundledAssetFileServer(assets)},
 		Windows:  application.WindowsOptions{DisableQuitOnLastWindowClosed: true},
@@ -194,22 +217,20 @@ func main() {
 	if desktop.store != nil {
 		badged, err := badgedTrayIcon(icon)
 		if err != nil {
-			panic(err)
+			return err
 		}
 		// 原生托盘就绪后才绘制。隐藏窗口不会影响接单或托盘提示。
+		notify := func() { app.Event.Emit("job:received") }
+		setIcon := func(active bool) {
+			if active {
+				tray.SetIcon(badged)
+			} else {
+				tray.SetIcon(icon)
+			}
+		}
 		app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
-			go showJobActivity(activity, desktop.store.Arrivals(), func() {
-				app.Event.Emit("job:received")
-			}, func(active bool) {
-				if active {
-					tray.SetIcon(badged)
-				} else {
-					tray.SetIcon(icon)
-				}
-			})
+			activity.start(desktop.store.Arrivals(), notify, setIcon)
 		})
 	}
-	if err := app.Run(); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-	}
+	return app.Run()
 }

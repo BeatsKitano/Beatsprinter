@@ -3,10 +3,11 @@ import { onMounted, onUnmounted, ref } from "vue";
 import { connectPrintForm } from "./print-form";
 
 // 挂载后才能取得表单 DOM，卸载时释放此次绑定及后台刷新。
+const props = defineProps<{ sampleURL?: string }>();
 const form = ref<HTMLFormElement | null>(null);
 let disconnect: (() => void) | undefined;
 onMounted(() => {
-  if (form.value) disconnect = connectPrintForm(form.value);
+  if (form.value) disconnect = connectPrintForm(form.value, props.sampleURL);
 });
 onUnmounted(() => disconnect?.());
 </script>

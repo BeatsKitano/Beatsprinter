@@ -129,11 +129,13 @@ Wails 3.1 的 YAML 构建需要此开关，成功后可在构建日志的 Output
 
 打开「设置 → 网页集成说明 → 下载示例」，将 ZIP 解压并部署到网站的同一目录，通过 HTTP(S) 打开 index.html。复用其中的 `bindPrinterSelect(client, select)`，调用 `refresh()` 后即可按名称选择打印机并持续看到在线、离线或未知。组件卸载时调用 `dispose()`。
 
-业务网站可直接导入 [浏览器 SDK](sdk/client.js)，集成方式见[完整示例](examples/demo.js)。助手运行期间，任何能连接到该回环服务的网站都可以枚举队列并提交任务。浏览器自身可能要求用户允许本地网络访问。
+业务网站可直接导入 [浏览器 SDK](sdk/client.js)，集成方式见[完整示例](examples/demo.js)。**开放访问。** 助手运行期间，任何能连接本机服务的 HTTP/HTTPS 网站均可列出打印机并提交任务，无需在助手中配对或登记。浏览器和企业策略可能提示授权或阻止本地网络请求。业务网站应在目标浏览器验证连接，正式部署优先使用 HTTPS。
+
+**提交与重试。** 首次提交前用 `createJobId()` 生成并保存任务号，连接中断时先查询同号回执。如果回执为 `failed`（提交前失败），可以用原任务号、原文档和相同参数重新提交。收到 `uncertain` 时应先核对系统队列及实际出纸，助手不会自动补打。单个网站同时最多有 8 个在途任务、32 MiB 正文和 6 条 WebSocket 连接。超过任务或请求限额时返回 429，队列持久化暂不可用时返回 503。稍后沿用原任务号查询或重试。
 
 ### 网页集成（TypeScript 优先）
 
-从设置下载示例，保留包内相对目录。TypeScript、React 和 Vue 用户将文件放入现有项目的源码目录，例如 `src/beatsprinter/`；原生 JS 用户直接部署静态文件。框架示例沿用项目本身的构建工具。
+从设置下载示例，保留包内相对目录。TypeScript、React 和 Vue 用户将文件放入现有项目的源码目录，例如 `src/beatsprinter/`；原生 JS 用户直接部署静态文件。框架示例沿用项目本身的构建工具。将样张 `testpage.pdf` 放入网站的公开目录（如 `public/testpage.pdf`），默认从 `/testpage.pdf` 加载。若部署到子目录，可使用 `connectPrintForm(form, "/erp/testpage.pdf")`，React 和 Vue 组件也接受 `sampleURL` 属性。
 
 | 接入方式 | 在项目中使用 | 示例源码 |
 | --- | --- | --- |
@@ -235,11 +237,13 @@ At startup, Beatsprinter checks the latest stable GitHub Release. Use **Settings
 
 In Settings, open **网页集成说明** (Web integration) and choose **下载示例** (Download example). Extract the ZIP to a directory on your website and serve index.html over HTTP(S). Use `bindPrinterSelect(client, select)` and call `refresh()` to show printer names with automatically updated online, offline or unknown hints. Call `dispose()` when unmounting.
 
-Integrate the [browser SDK](sdk/client.js) using the [working example](examples/demo.js). Any website that can reach the running local assistant can list queues and submit jobs. Browsers may ask permission for a secure website to access a local network service.
+Integrate the [browser SDK](sdk/client.js) using the [working example](examples/demo.js). **Open access.** Any HTTP or HTTPS site that can reach the running assistant may enumerate printers and submit jobs without registering or pairing. A browser or enterprise policy may prompt for or block local network access. Use HTTPS for production sites and verify the connection in your target browsers.
+
+**Submission and retries.** Generate and save a stable ID with `createJobId()` before submitting. On a lost reply, look up the ID. A `failed` receipt indicates a pre-submission failure and can be retried with the same ID, document and options. For `uncertain`, reconcile the OS queue and physical output first. The assistant never replays an uncertain job. Each origin may hold up to eight active jobs, 32 MiB of queued documents and six WebSocket connections. Task and request limits return 429. Temporary storage outages return 503. Keep the original ID when querying or retrying later.
 
 ### Web integration (TypeScript first)
 
-Download the example from Settings. Keep the archive layout and copy it under your project’s source tree (for example, `src/beatsprinter/`). React and Vue use your existing framework build. The plain JavaScript example works directly over HTTP(S).
+Download the example from Settings. Keep the archive layout and copy it under your project’s source tree (for example, `src/beatsprinter/`). React and Vue use your existing framework build. Copy `testpage.pdf` into your public assets directory (e.g. `public/testpage.pdf`), served by default at `/testpage.pdf`. For a subpath use `connectPrintForm(form, "/erp/testpage.pdf")` or the `sampleURL` component prop. The plain JavaScript example works directly over HTTP(S).
 
 | Integration | Getting started | Source |
 | --- | --- | --- |

@@ -17,18 +17,22 @@ import (
 var manifest []byte
 
 type SettingsInfo struct {
-	Version      string   `json:"version"`
-	Platform     string   `json:"platform"`
-	Protocol     int      `json:"protocol"`
-	APIBase      string   `json:"apiBase"`
-	WebSocketURL string   `json:"webSocketURL"`
-	APIOnline    bool     `json:"apiOnline"`
-	APIError     string   `json:"apiError"`
-	DemoURL      string   `json:"demoURL"`
-	DemoError    string   `json:"demoError"`
-	Backend      string   `json:"backend"`
-	WebView      string   `json:"webView"`
-	Components   []string `json:"components"`
+	Version         string   `json:"version"`
+	Platform        string   `json:"platform"`
+	Protocol        int      `json:"protocol"`
+	APIBase         string   `json:"apiBase"`
+	WebSocketURL    string   `json:"webSocketURL"`
+	APIOnline       bool     `json:"apiOnline"`
+	QueuePath       string   `json:"queuePath"`
+	CanRecoverQueue bool     `json:"canRecoverQueue"`
+	QueueBackup     string   `json:"queueBackup"`
+	QueueError      string   `json:"queueError"`
+	APIError        string   `json:"apiError"`
+	DemoURL         string   `json:"demoURL"`
+	DemoError       string   `json:"demoError"`
+	Backend         string   `json:"backend"`
+	WebView         string   `json:"webView"`
+	Components      []string `json:"components"`
 }
 
 // 设置和更新检查共用构建清单里的版本号。
@@ -52,6 +56,13 @@ func (d *Desktop) Settings() (SettingsInfo, error) {
 		WebSocketURL: "ws://" + bridge.Address + "/v1/ws", APIOnline: d.server != nil, APIError: d.startupError,
 		DemoURL: d.demoURL, DemoError: d.demoError,
 		Components: []string{"Go " + strings.TrimPrefix(runtime.Version(), "go")},
+	}
+	s.QueuePath = d.recovery.path
+	s.CanRecoverQueue, s.QueueBackup = d.recovery.status()
+	if d.worker != nil {
+		if err := d.worker.Err(); err != nil {
+			s.QueueError = err.Error()
+		}
 	}
 	if runtime.GOOS == "windows" {
 		s.Backend = "PDFium、Windows PowerShell、GDI 和系统打印驱动"

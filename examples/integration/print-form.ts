@@ -1,9 +1,9 @@
-// 下载包的 integration/ 与根目录的 SDK、选择器和测试 PDF 保持相对位置。
-import { Beatsprinter } from "../client.js";
+// 保留下载包的模块布局。样张由业务网站作为静态资源提供，和打包后的 JS 文件路径无关。
+import { Beatsprinter, createJobId } from "../client.js";
 import { bindPrinterSelect } from "../printer-status.js";
 
 // 传入包含下述四个具名控件的表单。返回的清理函数供路由切换或组件卸载使用。
-export function connectPrintForm(form: HTMLFormElement): () => void {
+export function connectPrintForm(form: HTMLFormElement, sampleURL: string | URL = "/testpage.pdf"): () => void {
   const printer = form.elements.namedItem("printer");
   const print = form.elements.namedItem("print");
   const lookup = form.elements.namedItem("lookup");
@@ -33,11 +33,11 @@ export function connectPrintForm(form: HTMLFormElement): () => void {
     const printerId = printer.value;
     print.disabled = true;
     try {
-      const pdf = await fetch(new URL("../testpage.pdf", import.meta.url), { signal });
+      const pdf = await fetch(sampleURL, { signal });
       if (!pdf.ok) throw new Error("读取样张失败");
       const file = await pdf.blob();
       if (signal.aborted) return;
-      const jobId = crypto.randomUUID();
+      const jobId = createJobId();
       // 先记下编号，响应中断时可查询同一笔任务。
       sessionStorage.setItem(jobKey, jobId);
       const job = await client.print({ jobId, printer: printerId, document: file,

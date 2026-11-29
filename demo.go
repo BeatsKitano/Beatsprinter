@@ -80,12 +80,14 @@ func demoHandler(host, apiAddress string) http.Handler {
 		w.Write(data)
 	})
 	for route, file := range demoAssets {
-		if route == "/index.html" {
-			route = "/{$}"
-		}
-		mux.HandleFunc("GET "+route, func(w http.ResponseWriter, r *http.Request) {
+		serveAsset := func(w http.ResponseWriter, r *http.Request) {
 			http.ServeFileFS(w, r, demoFiles, file)
-		})
+		}
+		mux.HandleFunc("GET "+route, serveAsset)
+		if route == "/index.html" {
+			// 显式入口由标准处理器重定向到同目录并保留查询串；根路由只匹配首页。
+			mux.HandleFunc("GET /{$}", serveAsset)
+		}
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Host != host {

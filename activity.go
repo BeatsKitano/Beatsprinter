@@ -7,7 +7,10 @@ import (
 	"image/color"
 	"image/draw"
 	"image/png"
+	"sync"
 	"time"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 // 图标只在启动时合成一次。圆点在右上角，白色描边使其在深浅菜单栏中都清晰。
@@ -75,4 +78,38 @@ func showJobActivity(ctx context.Context, arrivals <-chan struct{}, notify func(
 			}
 		}
 	}
+}
+
+// trayActivity 管理托盘协程的启动与退出，兼容启动事件尚未送达时用户就退出的情况。
+type trayActivity struct {
+	ctx    context.Context
+	cancel context.CancelFunc
+	once   sync.Once
+	done   chan struct{}
+}
+
+func newTrayActivity() *trayActivity {
+	ctx, cancel := context.WithCancel(context.Background())
+	return &trayActivity{ctx: ctx, cancel: cancel, done: make(chan struct{})}
+}
+func (a *trayActivity) start(arrivals <-chan struct{}, notify func(), badge func(bool)) {
+	// 只异步投递绘制，防止 UI 线程执行退出钩子时与同步 SetIcon 互相等待。
+	onUI := func(f func()) {
+		application.InvokeAsync(func() {
+			if a.ctx.Err() == nil {
+				f()
+			}
+		})
+	}
+	a.once.Do(func() {
+		go func() {
+			defer close(a.done)
+			showJobActivity(a.ctx, arrivals, func() { onUI(notify) }, func(active bool) { onUI(func() { badge(active) }) })
+		}()
+	})
+}
+func (a *trayActivity) stop() {
+	a.cancel()
+	a.once.Do(func() { close(a.done) })
+	<-a.done
 }

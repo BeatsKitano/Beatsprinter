@@ -3,14 +3,11 @@ package bridge
 
 import (
 	"bytes"
-
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-
-	"fmt"
+	"errors"
 	"sort"
-
 	"time"
 
 	"github.com/BeatsKitano/Beatsprinter/internal/printing"
@@ -18,10 +15,12 @@ import (
 )
 
 const (
-	maxActive      = 32
-	maxQueuedBytes = 96 << 20
-	maxRecentJobs  = 100
-	dedupTTL       = 30 * 24 * time.Hour
+	maxActive       = 32
+	maxQueuedBytes  = 96 << 20
+	maxOriginActive = 8
+	maxOriginBytes  = 32 << 20
+	maxRecentJobs   = 100
+	dedupTTL        = 30 * 24 * time.Hour
 )
 const (
 	queued     = "queued"
@@ -31,6 +30,10 @@ const (
 	failed     = "failed"
 	uncertain  = "uncertain"
 )
+
+const desktopOrigin = "本机测试页"
+
+var errMissingDocument = errors.New("任务正文缺失")
 
 var jobs = []byte("jobs")
 var bodies = []byte("documents")
@@ -243,9 +246,11 @@ func (s *Store) enqueue(origin, id string, opt printing.Options, data []byte) (J
 			if r.Digest != sum {
 				return issue("id-conflict", "此编号已用于其他打印内容", 409)
 			}
-			return nil
-		}
-		if err := evictedJob(tx, origin, id, sum); err != nil {
+			if r.State != failed {
+				return nil
+			}
+			// failed 只在交给驱动前写入。调用方主动重发相同内容时可复用编号并重新排队。
+		} else if err := evictedJob(tx, origin, id, sum); err != nil {
 			return err
 		}
 		list, err := records(tx)
@@ -253,25 +258,37 @@ func (s *Store) enqueue(origin, id string, opt printing.Options, data []byte) (J
 			return err
 		}
 		active, total := 0, len(data)
+		originActive, originBytes := 0, len(data)
 		now := time.Now()
 		for _, old := range list {
 			switch old.State {
 			case queued, preparing, submitting:
 				active++
 				total += old.Length
+				if old.Origin == origin {
+					originActive++
+					originBytes += old.Length
+				}
 			}
 		}
 		if active >= maxActive || total > maxQueuedBytes {
 			return issue("queue-full", "本机队列已满，请稍后重试", 429)
 		}
-		if err := trimHistory(tx, list, maxRecentJobs-1, now); err != nil {
+		if origin != desktopOrigin && (originActive >= maxOriginActive || originBytes > maxOriginBytes) {
+			return issue("origin-queue-full", "本站点的在途任务已满，请稍后重试", 429)
+		}
+		created := now
+		if r.State == failed {
+			// 重试覆盖原记录，无需腾出历史名额；领取新序号以排在已接收的任务之后。
+			created = r.Created
+		} else if err := trimHistory(tx, list, maxRecentJobs-1, now); err != nil {
 			return err
 		}
 		seq, err := b.NextSequence()
 		if err != nil {
 			return err
 		}
-		r = record{Job: Job{ID: id, Origin: origin, Printer: opt.Printer, State: queued, Created: now, Updated: now}, Options: opt, Digest: sum, Seq: seq, Length: len(data)}
+		r = record{Job: Job{ID: id, Origin: origin, Printer: opt.Printer, State: queued, Created: created, Updated: now}, Options: opt, Digest: sum, Seq: seq, Length: len(data)}
 		if err := tx.Bucket(bodies).Put(k, data); err != nil {
 			return err
 		}
@@ -308,26 +325,31 @@ func (s *Store) status(origin, id string) (Job, error) {
 
 // 存储边界必须早于系统提交。终态回执与清理任务正文同事务持久化。
 func (s *Store) transition(r *record, state, code, detail string) error {
-	r.State = state
-	r.Code = code
-	r.Detail = detail
-	r.Updated = time.Now()
-	return s.db.Update(func(tx *bolt.Tx) error {
+	next := *r
+	next.State = state
+	next.Code = code
+	next.Detail = detail
+	next.Updated = time.Now()
+	err := s.db.Update(func(tx *bolt.Tx) error {
 		k := key(r.Origin, r.ID)
 		if state == failed || state == submitted || state == uncertain {
 			if err := tx.Bucket(bodies).Delete(k); err != nil {
 				return err
 			}
 		}
-		return put(tx.Bucket(jobs), k, r)
+		return put(tx.Bucket(jobs), k, next)
 	})
+	if err == nil {
+		*r = next // 内存中的阶段始终代表已经成功持久化的阶段。
+	}
+	return err
 }
 func (s *Store) document(r record) ([]byte, error) {
 	var data []byte
 	err := s.db.View(func(tx *bolt.Tx) error {
 		data = bytes.Clone(tx.Bucket(bodies).Get(key(r.Origin, r.ID)))
 		if data == nil {
-			return fmt.Errorf("任务正文缺失")
+			return errMissingDocument
 		}
 		return nil
 	})

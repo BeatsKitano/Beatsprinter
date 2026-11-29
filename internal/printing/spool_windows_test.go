@@ -3,6 +3,7 @@ package printing
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -20,6 +21,13 @@ func TestWindowsPrintToPDF(t *testing.T) {
 	if os.Getenv("BEATSPRINTER_WINDOWS_FILE_TEST") != "1" {
 		t.Skip("启用 Windows 文件驱动集成测试后运行")
 	}
+	// CI 默认有控制台，而双击桌面程序时这两个句柄可能为 NULL。用独立测试进程
+	// 覆盖本次回归；Go 测试框架保留自己的输出，子进程结束时恢复原引用。
+	if os.Getenv("BEATSPRINTER_GUI_FILE_TEST") == "1" {
+		stdout, stderr := os.Stdout, os.Stderr
+		os.Stdout, os.Stderr = os.NewFile(0, "/dev/stdout"), os.NewFile(0, "/dev/stderr")
+		defer func() { os.Stdout, os.Stderr = stdout, stderr }()
+	}
 	const printer = "Microsoft Print to PDF"
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
@@ -34,7 +42,7 @@ func TestWindowsPrintToPDF(t *testing.T) {
 		}
 	}
 	if !found {
-		t.Skip("系统未安装 Microsoft Print to PDF")
+		t.Fatal("已启用文件打印验收，但系统未安装 Microsoft Print to PDF")
 	}
 
 	dir := t.TempDir()
@@ -138,6 +146,38 @@ func TestWindowsReceipt(t *testing.T) {
 		_, err := windowsReceipt(tc.stdout, tc.stderr, tc.err)
 		if (err == nil) != tc.ok {
 			t.Errorf("回执判断错误：%q %q %v => %v", tc.stdout, tc.stderr, tc.err, err)
+		}
+	}
+}
+
+// 直接执行发布包嵌入的 PowerShell 的两个枚举分支，验证即使没有打印机也返回 JSON 数组。
+// 纸型读取只针对系统文件打印机；整段测试不会提交任务。
+func TestWindowsDiscoveryScript(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	const virtualPrinter = "Microsoft Print to PDF"
+	hasFilePrinter := false
+	for _, mode := range []string{"list", "status"} {
+		out, err := windowsCall(ctx, mode, "", "", 0, Size{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var printers []Printer
+		if err := json.Unmarshal([]byte(out), &printers); err != nil || printers == nil {
+			t.Fatalf("%s 未返回数组：%v", mode, err)
+		}
+		for _, p := range printers {
+			if p.ID == "" || p.Name == "" {
+				t.Fatalf("%s 返回了空打印机", mode)
+			}
+			if p.ID == virtualPrinter {
+				hasFilePrinter = true
+			}
+		}
+	}
+	if hasFilePrinter {
+		if m := selectedMedia(ctx, virtualPrinter); !m.Size.Valid() {
+			t.Fatalf("无法读取文件打印机的纸型：%+v", m)
 		}
 	}
 }

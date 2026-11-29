@@ -96,3 +96,29 @@ func TestDocumentGeometry(t *testing.T) {
 		}
 	}
 }
+
+// 普通损坏输入应在准备阶段返回错误，尺寸限制在启动浏览器前生效。
+func TestRejectInvalidDocuments(t *testing.T) {
+	var r Renderer
+	defer r.Close()
+	size := Size{60, 40}
+	for _, tc := range []struct {
+		kind string
+		data []byte
+	}{
+		{"application/pdf", []byte("%PDF-1.7\n")},
+		{"image/png", []byte("truncated")},
+	} {
+		if _, err := r.Document(context.Background(), Options{Size: size, Copies: 1, Type: tc.kind}, tc.data, size); err == nil {
+			t.Errorf("应拒绝无效的 %s", tc.kind)
+		}
+	}
+	for _, dim := range []float64{0, -1, math.NaN(), math.Inf(1)} {
+		if validPageBox(types.RectForDim(60, dim)) {
+			t.Errorf("应拒绝异常页高 %v", dim)
+		}
+	}
+	if !validPageBox(types.RectForDim(60, 40)) {
+		t.Fatal("正常页面应通过校验")
+	}
+}

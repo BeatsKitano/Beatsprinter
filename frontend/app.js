@@ -18,6 +18,7 @@ const address = el("address");
 const activityDurationMs = 2600;
 let activityTimer;
 let receiving = false;
+let serviceLabel = "正在连接";
 Events.On("job:received", () => {
   clearTimeout(activityTimer);
   receiving = true;
@@ -26,7 +27,7 @@ Events.On("job:received", () => {
   activityTimer = setTimeout(() => {
     receiving = false;
     indicator.classList.remove("receiving");
-    address.textContent = indicator.classList.contains("online") ? "系统正常" : "服务未连接";
+    address.textContent = serviceLabel;
   }, activityDurationMs);
 });
 function reportError(error) {
@@ -109,20 +110,27 @@ async function refresh() {
   try {
     const state = await Call.ByName("main.Desktop.State");
     const snapshot = JSON.stringify(state);
-    indicator.classList.add("online");
-    if (!receiving) address.textContent = "系统正常";
+    indicator.classList.toggle("online", !state.queueError);
+    indicator.classList.toggle("degraded", Boolean(state.queueError));
+    serviceLabel = state.queueError ? "队列异常" : "系统正常";
+    if (!receiving || state.queueError) address.textContent = serviceLabel;
+    const queueLabel = state.queueError || "运行中";
+    if (!el("settings-page").hidden) el("settings-queue").textContent = queueLabel;
     el("address").title = state.address;
     if (previous === snapshot) return;
     previous = snapshot;
-    el("error").hidden = true;
-    recentJobs = state.jobs;
+    if (state.queueError) reportError(state.queueError);
+    else el("error").hidden = true;
+    if (state.jobs) recentJobs = state.jobs;
+    else if (!state.queueError) recentJobs = [];
     renderJobs();
   } catch (error) {
     previous = "";
     clearTimeout(activityTimer);
     receiving = false;
     indicator.className = "";
-    el("address").textContent = "服务未连接";
+    serviceLabel = "服务未连接";
+    address.textContent = serviceLabel;
     reportError(error);
   }
 }
@@ -162,7 +170,7 @@ async function loadPrinters() {
         button.disabled = true;
         try {
           const job = await Call.ByName("main.Desktop.PrintTestPage", id);
-          receipt.textContent = "已提交测试页至 " + job.printer + "。";
+          receipt.textContent = "已接收测试页，目标打印机为 " + job.printer + "。";
           await refresh();
         } catch (error) {
           receipt.textContent = String(error?.message || error);
@@ -210,6 +218,22 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && !settings.hidden) goHome();
 });
 const openDemo = el("open-demo");
+function showQueueBackup(path) {
+  el("queue-backup").hidden = !path;
+  el("queue-backup").textContent = path ? "原队列已备份至 " + path + "。请从托盘退出并重新打开助手。" : "";
+}
+el("backup-queue").onclick = async () => {
+  const button = el("backup-queue");
+  button.disabled = true;
+  try {
+    showQueueBackup(await Call.ByName("main.Desktop.BackupDamagedQueue"));
+    el("queue-recovery").hidden = true;
+  } catch (error) {
+    el("settings-error").textContent = String(error?.message || error);
+  } finally {
+    button.disabled = false;
+  }
+};
 settingsButton.onclick = async () => {
   homeScroll = window.scrollY;
   home.hidden = true;
@@ -226,6 +250,11 @@ settingsButton.onclick = async () => {
     el("integration-download").disabled = !info.demoURL;
     el("settings-api").textContent = [info.apiOnline ? "运行中" : "未启动", info.apiBase, info.apiError].filter(Boolean).join(" · ");
     el("settings-ws").textContent = info.webSocketURL;
+    el("settings-queue").textContent = info.queueError || info.apiError || "运行中";
+    el("settings-db").textContent = info.queuePath || "未打开";
+    el("queue-recovery").hidden = !info.canRecoverQueue;
+    el("queue-recovery").open = false;
+    showQueueBackup(info.queueBackup);
     el("settings-demo").textContent = info.demoURL ? "运行中 · " + info.demoURL : "未启动 · " + (info.demoError || info.apiError || "打印服务尚未就绪");
     openDemo.disabled = !info.demoURL || !info.apiOnline;
     el("settings-backend").textContent = info.backend;
@@ -246,7 +275,8 @@ const integrationSteps = {
 };
 async function displayIntegration() {
   const kind = integrationKind.value;
-  el("integration-instructions").textContent = integrationSteps[kind];
+  const sampleHint = kind === "js" ? "" : " 将 testpage.pdf 放在网站 public 目录，默认地址 /testpage.pdf，也可指定 sampleURL。";
+  el("integration-instructions").textContent = integrationSteps[kind] + sampleHint;
   const source = el("integration-source");
   source.textContent = "";
   if (!el("integration-details").open) return;

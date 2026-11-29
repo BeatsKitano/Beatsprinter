@@ -25,5 +25,5 @@ func (s *Store) EnqueueTestPage(printer string) (Job, error) {
 		Printer: printer, Copies: 1, Type: "application/pdf",
 		Size: printing.Size{Width: 60, Height: 40},
 	}
-	return s.enqueue("本机测试页", rand.Text(), opt, testPagePDF)
+	return s.enqueue(desktopOrigin, rand.Text(), opt, testPagePDF)
 }

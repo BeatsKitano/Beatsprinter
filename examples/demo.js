@@ -1,4 +1,4 @@
-import { Beatsprinter } from "./client.js";
+import { Beatsprinter, createJobId } from "./client.js";
 import { bindPrinterSelect } from "./printer-status.js";
 const el = (id) => document.getElementById(id);
 // 用 URL 保留所选通信方式，页面切换后可用同一编号核对上次任务。
@@ -70,7 +70,7 @@ action("print", async () => {
     if (!response.ok) throw new Error("读取本地测试页失败");
     document = new Blob([await response.arrayBuffer()], { type: "application/pdf" });
   }
-  const jobId = crypto.randomUUID();
+  const jobId = createJobId();
   sessionStorage.setItem("job", jobId);
   report(
     await client.print({

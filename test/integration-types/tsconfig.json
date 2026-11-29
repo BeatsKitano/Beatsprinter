@@ -1,0 +1,19 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "jsx": "react-jsx",
+    "lib": ["ES2022", "DOM"],
+    "strict": true,
+    "noEmit": true,
+    // ZIP 把 SDK 和选择器分发在同一层。以虚拟根目录在仓库内检查相同的相对导入。
+    "rootDirs": ["../../examples", "../../sdk", "../../frontend"],
+    "paths": {
+      "react": ["./node_modules/@types/react"],
+      "react/jsx-runtime": ["./node_modules/@types/react/jsx-runtime.d.ts"],
+      "vue": ["./node_modules/vue"]
+    }
+  },
+  "include": ["../../examples/integration/**/*"]
+}

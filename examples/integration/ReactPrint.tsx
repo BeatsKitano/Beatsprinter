@@ -3,11 +3,11 @@ import { useEffect, useRef } from "react";
 import { connectPrintForm } from "./print-form";
 
 // 仅在浏览器挂载后连接助手。Effect 返回的函数会撤销监听并停止状态刷新。
-export default function ReactPrint() {
+export default function ReactPrint({ sampleURL }: { sampleURL?: string }) {
   const form = useRef<HTMLFormElement>(null);
   useEffect(() => {
-    if (form.current) return connectPrintForm(form.current);
-  }, []);
+    if (form.current) return connectPrintForm(form.current, sampleURL);
+  }, [sampleURL]);
 
   return (
     <form ref={form}>

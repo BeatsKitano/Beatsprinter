@@ -62,6 +62,7 @@ header {
 .service i, .status::before {
   display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--glyph);
 }
+.service .degraded { background: var(--warning); }
 .service .online, .status[data-state="submitted"]::before { background: var(--success); }
 .icon {
   width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor;

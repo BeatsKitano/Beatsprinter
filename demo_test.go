@@ -28,7 +28,7 @@ func TestSettingsAndDemoResources(t *testing.T) {
 		t.Fatalf("设置未能展示服务故障或版本：%+v, %v", s, err)
 	}
 	h := demoHandler(demoAddress, bridge.Address)
-	for path, status := range map[string]int{"/": 200, "/connection.json": 200, "/integration.zip": 200, "/demo.js": 200, "/client.js": 200, "/icons.svg": 200, "/theme.js": 200, "/printer-status.js": 200, "/style.css": 200, "/icon.png": 200, "/testpage.pdf": 200, "/wails.yaml": 404} {
+	for path, status := range map[string]int{"/": 200, "/?transport=ws": 200, "/demo.js?x=1": 200, "/connection.json": 200, "/integration.zip": 200, "/demo.js": 200, "/client.js": 200, "/icons.svg": 200, "/theme.js": 200, "/printer-status.js": 200, "/style.css": 200, "/icon.png": 200, "/testpage.pdf": 200, "/wails.yaml": 404} {
 		r := httptest.NewRequest("GET", "http://"+demoAddress+path, nil)
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
@@ -98,7 +98,7 @@ func TestIntegrationExamples(t *testing.T) {
 }
 
 // 真实 Chrome 打开嵌入页面，通过 SDK 跨域提交 PDF、SVG，再点击按钮查询同一回执。
-// 使用系统队列发现、真实渲染器和独立数据库，仅替换驱动提交边界，避免自动化测试消耗纸张。
+// 用确定的设备发现结果和驱动提交桩，保留真实通信、页面渲染和持久化，无需安装打印机。
 func TestBrowserDemoRoundTrip(t *testing.T) {
 	if os.Getenv("BEATSPRINTER_DEMO_TEST") != "1" {
 		t.Skip("设置 BEATSPRINTER_DEMO_TEST=1 运行浏览器集成测试")
@@ -132,7 +132,10 @@ func TestBrowserDemoRoundTrip(t *testing.T) {
 	defer worker.Close()
 	apiServer := httptest.NewUnstartedServer(nil)
 	apiHost := apiServer.Listener.Addr().String()
-	handler := bridge.NewAPI(store, worker, apiHost)
+	discover := func(context.Context) ([]printing.Printer, error) {
+		return []printing.Printer{{ID: "test-queue", Name: "自动化打印机", Status: "online", StatusLabel: "在线"}}, nil
+	}
+	handler := bridge.NewAPIWithDiscovery(store, worker, apiHost, discover, discover)
 	defer handler.CloseSockets()
 	apiServer.Config.Handler = handler
 	apiServer.Start()
@@ -145,11 +148,15 @@ func TestBrowserDemoRoundTrip(t *testing.T) {
 	defer cancel()
 	ctx, stop := context.WithTimeout(browser, 45*time.Second)
 	defer stop()
-	if _, err := chromedp.Run(ctx, chromedp.Navigate(web.URL)); err != nil {
+	if _, err := chromedp.Run(ctx, chromedp.Navigate(web.URL+"/index.html?transport=http")); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := chromedp.Run(ctx, chromedp.WaitReady("#print:not([disabled])")); err != nil {
-		t.Fatal("本机需要可枚举的测试队列：", err)
+		t.Fatal("页面没有列出模拟打印机：", err)
+	}
+	// 显式 index.html 入口规范化后必须保留选中的通信方式。
+	if mode, err := chromedp.Run(ctx, chromedp.Evaluate[string]("document.querySelector('#transport').value")); err != nil || mode != "http" {
+		t.Fatalf("入口丢失通信方式：%q, %v", mode, err)
 	}
 	// 先连续输入无效张数，再提交有效任务。若非法值泄漏到后端，首个回执就会错位。
 	for _, value := range []string{"", "0", "-1", "1.5", "101"} {

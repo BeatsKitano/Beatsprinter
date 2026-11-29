@@ -26,22 +26,35 @@ const Address = "127.0.0.1:17861"
 var jobID = regexp.MustCompile("^[a-zA-Z0-9_-]{1,128}$")
 
 type API struct {
-	Store          *Store
-	Worker         *Worker
-	Host           string
-	uploads        chan struct{}
-	statuses       *printerFeed
-	socketContext  context.Context
-	stopSockets    context.CancelFunc
-	socketLifetime sync.RWMutex
+	Store           *Store
+	Worker          *Worker
+	Host            string
+	uploads         chan struct{}
+	statuses        *printerFeed
+	printers        *printerCache
+	printerStates   *printerCache
+	discoveryBudget originBudget
+	submitBudget    originBudget
+	slots           socketSlots
+	socketContext   context.Context
+	stopSockets     context.CancelFunc
+	socketLifetime  sync.RWMutex
 }
 
 func NewAPI(s *Store, w *Worker, host string) *API {
+	return NewAPIWithDiscovery(s, w, host, printing.Printers, printing.PrinterStatuses)
+}
+
+// NewAPIWithDiscovery 允许平台接入或无纸集成测试提供打印机列表与设备状态。
+func NewAPIWithDiscovery(s *Store, w *Worker, host string, list, status func(context.Context) ([]printing.Printer, error)) *API {
 	ctx, cancel := context.WithCancel(context.Background())
+	printers := &printerCache{service: ctx, read: list}
+	states := &printerCache{service: ctx, read: status}
 	return &API{
 		Store: s, Worker: w, Host: host,
-		uploads:       make(chan struct{}, 4),
-		statuses:      newPrinterFeed(printing.PrinterStatuses, 5*time.Second),
+		uploads:  make(chan struct{}, 4),
+		printers: printers, printerStates: states,
+		statuses:      newPrinterFeed(states.get, 5*time.Second),
 		socketContext: ctx, stopSockets: cancel,
 	}
 }
@@ -71,6 +84,10 @@ func writeError(w http.ResponseWriter, err error) {
 
 // 接受所有 HTTP/HTTPS 网站。Origin 仅给浏览器任务划分命名空间，不作为用户身份凭证。
 func validOrigin(origin string) bool {
+	const maxOriginBytes = 2048 // 保证来源和任务号组成的持久化键有界。
+	if len(origin) > maxOriginBytes {
+		return false
+	}
 	u, err := url.Parse(origin)
 	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Hostname() != "" && u.User == nil && u.Scheme+"://"+u.Host == origin
 }
@@ -79,6 +96,7 @@ func validOrigin(origin string) bool {
 func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	origin := r.Header.Get("Origin")
 	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
 	if r.Host != a.Host || !validOrigin(origin) {
 		writeError(w, issue("origin-denied", "只接受有效网站来源和本机服务地址", 403))
 		return
@@ -110,13 +128,14 @@ func (a *API) dispatch(r *http.Request, origin string) (int, any, error) {
 		return 200, map[string]any{"protocol": ProtocolVersion, "transports": []string{"http", "ws"}, "formats": []string{"application/pdf", "image/svg+xml", "image/png"}, "maxBytes": printing.MaxBytes, "maxSheets": printing.MaxSheets}, nil
 	}
 	if r.Method == "GET" && r.URL.Path == "/v1/printers" {
-		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
-		defer cancel()
-		readPrinters := printing.Printers
-		if r.URL.Query().Get("status") == "1" {
-			readPrinters = printing.PrinterStatuses
+		if !a.discoveryBudget.allow(origin, time.Now(), discoveryBurst, discoveryInterval) {
+			return 0, nil, issue("rate-limited", "打印机查询较频繁，请稍后再试", 429)
 		}
-		printers, err := readPrinters(ctx)
+		cache := a.printers
+		if r.URL.Query().Get("status") == "1" {
+			cache = a.printerStates
+		}
+		printers, err := cache.get(r.Context())
 		if err != nil {
 			return 0, nil, issue("printers-unavailable", "无法读取系统队列", 503)
 		}
@@ -128,10 +147,16 @@ func (a *API) dispatch(r *http.Request, origin string) (int, any, error) {
 	}
 	if r.Method == "GET" {
 		job, err := a.Store.status(origin, id)
-		return 200, job, err
+		return 200, browserReceipt(job), err
 	}
 	if r.Method != "PUT" {
 		return 0, nil, issue("method", "请用 PUT 提交任务", 405)
+	}
+	if a.Worker == nil || a.Worker.Err() != nil {
+		return 0, nil, issue("queue-unavailable", "本地派单暂时暂停，请稍后查询或使用原任务号重试", http.StatusServiceUnavailable)
+	}
+	if !a.submitBudget.allow(origin, time.Now(), submitBurst, submitInterval) {
+		return 0, nil, issue("rate-limited", "提交较频繁，请稍后使用原任务号重试", 429)
 	}
 	select {
 	case a.uploads <- struct{}{}:
@@ -149,10 +174,26 @@ func (a *API) dispatch(r *http.Request, origin string) (int, any, error) {
 	}
 	job, err := a.Store.enqueue(origin, id, opt, body)
 	if err != nil {
+		var known *problem
+		if !errors.As(err, &known) {
+			// 空闲时首个入库事务也可能先遇到磁盘故障；保留客户端任务号供稍后重试。
+			return 0, nil, issue("queue-unavailable", "无法保存任务，请稍后使用原任务号重试", http.StatusServiceUnavailable)
+		}
 		return 0, nil, err
 	}
 	a.Worker.Wake()
-	return http.StatusAccepted, job, nil
+	return http.StatusAccepted, browserReceipt(job), nil
+}
+
+// 准备失败或提交结果未知时，路径及驱动诊断只保留在桌面任务详情内。
+func browserReceipt(job Job) Job {
+	switch job.State {
+	case failed:
+		job.Detail = "打印准备失败，详情请查看助手中的任务记录"
+	case uncertain:
+		job.Detail = "打印结果待核对，请查看实际出纸和助手中的任务记录"
+	}
+	return job
 }
 
 func options(r *http.Request) (printing.Options, error) {

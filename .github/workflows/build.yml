@@ -23,7 +23,25 @@ jobs:
       - run: go version
       - name: 验证桌面与网页共用的状态刷新逻辑
         if: runner.os == 'macOS'
-        run: node --test test/printer-status.test.mjs
+        run: |
+          node --test test/*.test.mjs
+          npm ci --prefix test/integration-types --ignore-scripts --no-audit --no-fund
+          npm run --prefix test/integration-types check
+      - name: 验证真实浏览器的 HTTP 和 WebSocket 打印
+        if: runner.os == 'macOS'
+        env:
+          BEATSPRINTER_DEMO_TEST: '1'
+        run: go test -run '^TestBrowserDemoRoundTrip$' -count=1 .
+      - name: 验证无控制台句柄的 Windows 桌面打印
+        if: runner.os == 'Windows'
+        env:
+          BEATSPRINTER_GUI_FILE_TEST: '1'
+        run: go test -count=1 -run '^TestWindowsPrintToPDF$' ./internal/printing
+      - name: 校验模块依赖清单
+        run: go mod tidy -diff
+      - name: 检查后台派单与长连接的并发访问
+        if: runner.os == 'macOS'
+        run: go test -race ./...
       - run: go test ./...
       - run: go vet ./...
       - run: go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0

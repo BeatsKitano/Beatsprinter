@@ -1,4 +1,6 @@
 // 浏览器 SDK 的公开类型与同名 JavaScript 文件一同分发，直接导入 .js 也能获得类型提示。
+/** 每次新业务操作调用一次，持久化返回值后再提交。 */
+export function createJobId(): string;
 export interface Printer { id: string; name: string }
 export interface PrinterStatus extends Printer {
   status: "online" | "offline" | "unknown";

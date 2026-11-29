@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"math"
+
 	"github.com/pdfcpu/pdfcpu/pkg/api"
 	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/model"
 	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/types"
@@ -26,6 +28,16 @@ func paperBox(old *types.Rectangle, rotation int, w, h float64) types.Array {
 	default:
 		return types.NewNumberArray(l, t-h, l+w, t)
 	}
+}
+
+// pdfcpu 的宽松模式可读取部分不规范文件。只接收能表示有限正面积的页框，
+// 避免将无效坐标送到驱动，同时保留合法的负坐标原点。
+func validPageBox(box *types.Rectangle) bool {
+	if box == nil {
+		return false
+	}
+	w, h := box.Width(), box.Height()
+	return w > 0 && h > 0 && !math.IsInf(w, 0) && !math.IsInf(h, 0)
 }
 
 func stream(ctx *model.Context, text string) (*types.IndirectRef, error) {
@@ -58,17 +70,22 @@ func composePDF(c context.Context, data []byte, page Size, copies int) ([]byte, 
 		if old == nil {
 			old = attr.MediaBox
 		}
-		if old == nil {
-			return nil, fmt.Errorf("第 %d 页缺少页面边界", n)
+		if !validPageBox(old) {
+			return nil, fmt.Errorf("第 %d 页的页面边界无效", n)
 		}
 		unit := 1.0
 		if obj, ok := d.Find("UserUnit"); ok {
 			unit, err = ctx.DereferenceNumber(obj)
-			if err != nil || unit <= 0 {
+			if err != nil || !(unit > 0) || math.IsInf(unit, 0) {
 				return nil, fmt.Errorf("第 %d 页单位无效", n)
 			}
 		}
-		bounds := paperBox(old, attr.Rotate, page.Width*pointsPerInch/millimetresPerInch/unit, page.Height*pointsPerInch/millimetresPerInch/unit)
+		width := page.Width * pointsPerInch / millimetresPerInch / unit
+		height := page.Height * pointsPerInch / millimetresPerInch / unit
+		if math.IsInf(width, 0) || math.IsInf(height, 0) {
+			return nil, fmt.Errorf("第 %d 页的单位超出范围", n)
+		}
+		bounds := paperBox(old, attr.Rotate, width, height)
 		start, err := stream(ctx, fmt.Sprintf("q %.8f %.8f %.8f %.8f re W n\n", old.LL.X, old.LL.Y, old.Width(), old.Height()))
 		if err != nil {
 			return nil, err

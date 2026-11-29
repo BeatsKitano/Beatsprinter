@@ -1,3 +1,14 @@
+/** 在首次提交前生成并保存。普通 HTTP 页面也可通过系统随机源生成 UUID v4。 */
+export function createJobId() {
+  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  // UUID v4 的版本位是 0100，变体位是 10；其余 122 位保留为随机数。
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join("-");
+}
+
 /** 无框架依赖的浏览器客户端。浏览器直接连接本地助手，服务端按 Origin 区分任务。 */
 export class Beatsprinter {
   constructor({ endpoint = "http://127.0.0.1:17861", transport = "auto" } = {}) {
