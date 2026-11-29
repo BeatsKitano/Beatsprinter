@@ -7,3 +7,5 @@
 /bin/
 /.wails/
 /wails_windows_*.syso
+# 各版本的发布包保存在本机，不把二进制文件重复提交到 Git。
+/dist/releases/

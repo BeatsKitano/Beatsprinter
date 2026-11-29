@@ -2,6 +2,7 @@
 package main
 
 import (
+	"context"
 	"embed"
 	"fmt"
 	"io/fs"
@@ -9,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/BeatsKitano/Beatsprinter/internal/bridge"
 	"github.com/BeatsKitano/Beatsprinter/internal/printing"
@@ -79,6 +81,29 @@ func (d *Desktop) State() (Console, error) {
 	var err error
 	s.Jobs, err = d.store.Recent()
 	return s, err
+}
+
+// Printers 与网页入口共用系统队列发现逻辑。只在打开窗口或手动刷新时调用，
+// 任务状态的短周期轮询不会反复启动系统查询进程。
+func (d *Desktop) Printers() ([]printing.Printer, error) {
+	if err := d.ready(); err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	return printing.Printers(ctx)
+}
+
+// PrintTestPage 在写入成功后唤醒调度器。返回的回执表示助手已经接单。
+func (d *Desktop) PrintTestPage(printer string) (bridge.Job, error) {
+	if err := d.ready(); err != nil {
+		return bridge.Job{}, err
+	}
+	job, err := d.store.EnqueueTestPage(printer)
+	if err == nil {
+		d.worker.Wake()
+	}
+	return job, err
 }
 
 func main() {

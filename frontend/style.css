@@ -37,6 +37,9 @@ body {
   display: none !important;
 }
 header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
   background: var(--bar);
   border-bottom: 1px solid var(--border);
   padding: 10px clamp(16px, 4vw, 36px);
@@ -83,7 +86,7 @@ h1 {
 }
 #empty {
   text-align: center;
-  min-height: clamp(230px, 56vh, 520px);
+  min-height: clamp(160px, 30vh, 300px);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -122,4 +125,63 @@ p {
 }
 #error {
   color: var(--danger);
+}
+
+/* 打印机较多时列表独立滚动，任务回执仍可在下方查看。长队列名称可换行。 */
+.section-heading,
+.printer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.section-heading h1 {
+  border: 0;
+  padding: 0;
+}
+#printers {
+  list-style: none;
+  padding: 0;
+  margin: 10px 0 0;
+  max-height: clamp(140px, 34vh, 320px);
+  overflow: auto;
+}
+.printer-row {
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--border);
+}
+.printer-row span {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+button {
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--bar);
+  color: var(--text);
+  padding: 5px 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+button:hover {
+  border-color: var(--glyph);
+}
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+button:focus-visible {
+  outline: 2px solid Highlight;
+  outline-offset: 1px;
+}
+.jobs-heading {
+  border-bottom: 1px solid var(--border);
+  margin: 24px 0 0;
+  padding-bottom: 10px;
+}
+#test-receipt:empty {
+  display: none;
 }

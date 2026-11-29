@@ -8,7 +8,7 @@
 
 Beatsprinter 是一款独立的开源浏览器打印助手。网站把 PDF、SVG 或 PNG 交给本地 Go 服务，用户在 Wails 桌面窗口查看本机任务。支持标签和普通文档，打印使用用户已配置的系统队列。
 
-通过验证的 GitHub Actions 运行会在 **Artifacts** 提供该次构建的 macOS 和 Windows 开发包。[查看构建记录](https://github.com/BeatsKitano/Beatsprinter/actions/workflows/build.yml)。
+所有正式构建均在 [GitHub Releases](https://github.com/BeatsKitano/Beatsprinter/releases) 提供 macOS Apple Silicon 压缩包、Windows x64 可执行文件和 SHA-256 清单。维护者在仓库根目录执行 `node scripts/release.mjs archive` 可下载并核对全部版本，原件按版本保存在 `dist/releases/`。
 
 ### 运行与构建
 
@@ -37,6 +37,10 @@ wails3 build
 
 Wails 3.1 的 YAML 构建需要此开关，成功后可在构建日志的 Output 区找到产物。自行构建的应用供本地验证，面向用户分发时需要单独完成签名和平台验收。
 
+### 在助手中识别打印机和试打
+
+打开桌面窗口即可看到系统发现的队列。更换或添加打印机后点击「刷新列表」。点击目标队列右侧的「打印测试页」会提交一份内置 PDF，包含中文、英文、日文、法文四行样本，每行依次印 5、7.5、10.5 pt（五号），另有 20 mm 标尺，无需打开浏览器。下方「打印任务」可查看回执。驱动纸型优先，60 × 40 mm 是测试内容尺寸。
+
 ### 从浏览器打印第一张标签
 
 1. 启动助手，然后在另一个终端运行 `node examples/server.mjs`。
@@ -60,7 +64,7 @@ Wails 3.1 的 YAML 构建需要此开关，成功后可在构建日志的 Output
 
 Beatsprinter is an independent, open-source browser print assistant. Websites send PDF, SVG or PNG documents to a local Go service. Users inspect jobs in a Wails desktop window. Labels and office documents print through the configured operating-system queues.
 
-Successful GitHub Actions runs provide downloadable macOS and Windows development builds under **Artifacts**. [View builds](https://github.com/BeatsKitano/Beatsprinter/actions/workflows/build.yml).
+Each published version on [GitHub Releases](https://github.com/BeatsKitano/Beatsprinter/releases) includes a macOS Apple Silicon ZIP, a Windows x64 executable and SHA-256 checksums. Maintainers can run `node scripts/release.mjs archive` from a clone to download, verify and retain each version in `dist/releases/`.
 
 ### Run and build
 
@@ -75,6 +79,10 @@ go run .
 ```
 
 Add the Go binary installation directory to PATH. To build for the current platform, run `WAILS_EXP_USE_WAKE=1 wails3 build` on macOS. On Windows PowerShell, set `$env:WAILS_EXP_USE_WAKE = '1'` and run `wails3 build`. Wails 3.1 requires the flag for YAML projects. The Output section lists the resulting application. Local builds are intended for evaluation. Distribution requires signing and platform acceptance testing.
+
+### Find printers and print a test page
+
+Open the desktop app to see the queues discovered by the operating system. Refresh the list after adding or changing printers. Click **打印测试页** (Print test page) beside the intended queue to submit one built-in PDF with Chinese, English, Japanese and French samples at 5, 7.5 and 10.5 pt, plus a 20 mm ruler. The job list shows the receipt. The test artwork is 60 × 40 mm and uses the driver-selected stock. This action works without opening a browser.
 
 ### Print from a browser
 

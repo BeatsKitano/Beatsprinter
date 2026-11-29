@@ -34,3 +34,19 @@ jobs:
             bin/Beatsprinter-macOS.zip
             bin/beatsprinter.exe
           if-no-files-found: error
+  release:
+    # 外部贡献只运行构建；主分支双平台均成功后，发布对应提交的版本。
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: desktop
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-artifacts
+      - name: 发布两个原生构建和校验清单
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/release.mjs publish "$GITHUB_SHA" release-artifacts

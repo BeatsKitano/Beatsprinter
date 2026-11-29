@@ -22,7 +22,16 @@
       </div>
     </header>
     <main>
-      <h1>打印任务</h1>
+      <section aria-labelledby="printer-title">
+        <div class="section-heading">
+          <h1 id="printer-title">打印机</h1>
+          <button id="refresh-printers" type="button">刷新列表</button>
+        </div>
+        <p id="printer-notice" role="status">正在识别系统打印队列…</p>
+        <ul id="printers" aria-label="系统打印队列"></ul>
+        <p id="test-receipt" role="status"></p>
+      </section>
+      <h2 class="jobs-heading">打印任务</h2>
       <section id="empty" hidden>
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path
@@ -32,7 +41,7 @@
           <path d="M9 17.5h6m2.5-6.5h.5" />
         </svg>
         <h2>暂无打印任务</h2>
-        <p>在网页中选择打印机并打印，任务会显示在这里。</p>
+        <p>从上方打印测试页，或从网页提交打印。</p>
       </section>
       <div id="jobs" aria-live="polite"></div>
       <p id="error" role="alert" hidden></p>
