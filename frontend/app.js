@@ -218,6 +218,39 @@ openDemo.onclick = async () => {
     el("settings-error").textContent = String(error?.message || error);
   }
 };
+// 启动与手动检查共用入口。检查期间禁用按钮，网络等待与打印状态刷新独立。
+const checkButton = el("check-update");
+const updateResult = el("update-result");
+async function checkUpdate() {
+  if (checkButton.disabled) return;
+  checkButton.disabled = true;
+  updateResult.textContent = "正在检查 GitHub 正式版…";
+  try {
+    const result = await Call.ByName("main.Desktop.CheckForUpdate");
+    el("update-badge").hidden = !result.available;
+    el("open-release").hidden = !result.available;
+    if (result.available) {
+      updateResult.textContent = "发现新版本 " + result.latest + "，当前为 " + result.current + "。";
+    } else if (result.current === result.latest) {
+      updateResult.textContent = "已是最新正式版 " + result.current + "。";
+    } else {
+      updateResult.textContent = "当前版本 " + result.current + " 高于 GitHub 正式版 " + result.latest + "。";
+    }
+  } catch (error) {
+    updateResult.textContent = String(error?.message || error);
+  } finally {
+    checkButton.disabled = false;
+  }
+}
+checkButton.onclick = checkUpdate;
+el("open-release").onclick = async () => {
+  try {
+    await Call.ByName("main.Desktop.OpenLatestRelease");
+  } catch (error) {
+    updateResult.textContent = String(error?.message || error);
+  }
+};
+checkUpdate();
 refreshButton.onclick = loadPrinters;
 loadPrinters();
 await refresh();

@@ -16,7 +16,7 @@ const states = {
   queued: "已接单",
   preparing: "准备页面",
   submitting: "正在交给驱动",
-  submitted: "已提交系统队列",
+  submitted: "已提交到系统打印服务",
   uncertain: "请核对实际出纸",
   failed: "提交前失败",
 };
@@ -33,7 +33,7 @@ async function refresh() {
     ...printers.map((p) => new Option(p.name, p.id)),
   );
   el("print").disabled = !printers.length;
-  el("status").textContent = "已连接，找到 " + printers.length + " 个队列。";
+  el("status").textContent = printers.length ? "已连接，找到 " + printers.length + " 台打印机。" : "未找到打印机，请在系统中添加打印机后刷新。";
 }
 function action(id, fn) {
   el(id).onclick = async () => {

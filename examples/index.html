@@ -10,14 +10,13 @@
   <body class="demo">
     <header><div class="brand"><img src="./icon.png" alt="" width="32" height="32"><strong>Beatsprinter</strong></div></header>
     <main>
-      <h1><svg class="icon" aria-hidden="true"><use href="./icons.svg#web"></use></svg>网页打印测试</h1>
-      <section class="panel" aria-labelledby="sample-title">
-        <div class="section-heading">
-          <h2 id="sample-title"><svg class="icon" aria-hidden="true"><use href="./icons.svg#printer"></use></svg>打印 60 × 40 mm 标签</h2>
-          <button id="refresh"><svg class="icon" aria-hidden="true"><use href="./icons.svg#refresh"></use></svg>刷新队列</button>
-        </div>
+      <h1 id="demo-title"><svg class="icon" aria-hidden="true"><use href="./icons.svg#web"></use></svg>网页打印测试</h1>
+      <section class="panel" aria-labelledby="demo-title">
         <div class="demo-fields">
-          <label>系统队列<select id="printer"></select></label>
+          <div class="printer-field">
+            <label>打印机<select id="printer"></select></label>
+            <button id="refresh"><svg class="icon" aria-hidden="true"><use href="./icons.svg#refresh"></use></svg>刷新打印机</button>
+          </div>
           <label>测试内容<select id="format">
             <option value="pdf">四语 PDF · 中文、英文、日文、法文（5 / 7.5 / 10.5 pt）</option>
             <option value="svg">SVG 矢量标签 · 20 mm 标尺</option>
@@ -31,7 +30,7 @@
           <h2 id="receipt-title"><svg class="icon" aria-hidden="true"><use href="./icons.svg#jobs"></use></svg>任务回执</h2>
           <button id="lookup"><svg class="icon" aria-hidden="true"><use href="./icons.svg#search"></use></svg>查询上次任务</button>
         </div>
-        <output id="status" aria-live="polite">正在读取系统队列…</output>
+        <output id="status" aria-live="polite">正在查找打印机…</output>
       </section>
     </main>
     <script type="module" src="/demo.js"></script>

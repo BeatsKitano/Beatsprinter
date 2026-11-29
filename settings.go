@@ -34,14 +34,23 @@ type SettingsInfo struct {
 	Components []string `json:"components"`
 }
 
-// Settings 在监听失败时仍然可用，便于从窗口判断具体是哪个服务没有启动。
-func (d *Desktop) Settings() (SettingsInfo, error) {
+// 设置和更新检查共用构建清单里的版本号。
+func buildVersion() (string, error) {
 	var config struct{ Project struct{ Version string } }
 	if err := yaml.Unmarshal(manifest, &config); err != nil || config.Project.Version == "" {
-		return SettingsInfo{}, fmt.Errorf("无法读取构建版本")
+		return "", fmt.Errorf("无法读取构建版本")
+	}
+	return config.Project.Version, nil
+}
+
+// Settings 在监听失败时依然可展示版本、端口和错误原因。
+func (d *Desktop) Settings() (SettingsInfo, error) {
+	version, err := buildVersion()
+	if err != nil {
+		return SettingsInfo{}, err
 	}
 	s := SettingsInfo{
-		Version: config.Project.Version, Platform: runtime.GOOS + " / " + runtime.GOARCH,
+		Version: version, Platform: runtime.GOOS + " / " + runtime.GOARCH,
 		Protocol: bridge.ProtocolVersion, APIBase: "http://" + bridge.Address + "/v1",
 		APIOnline: d.server != nil, APIError: d.startupError,
 		DemoURL: d.demoURL, DemoError: d.demoError,

@@ -129,7 +129,7 @@ func TestBrowserDemoRoundTrip(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if strings.Contains(status, "已提交系统队列") {
+			if strings.Contains(status, "已提交到系统打印服务") {
 				break
 			}
 			time.Sleep(40 * time.Millisecond)

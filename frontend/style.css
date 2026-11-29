@@ -214,3 +214,14 @@ time { font-variant-numeric: tabular-nums; }
   .demo main { margin: 6px auto; }
   .demo-fields label { grid-template-columns: 5em minmax(0, 1fr); }
 }
+
+/* 打印机选择和刷新共用首行；窄屏时按钮移至下一行，名称保留可用宽度。 */
+.printer-field { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--separator); }
+.printer-field label { flex: 1; min-width: 0; border: 0; }
+.update-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  padding: 7px 14px; border-top: 1px solid var(--separator); }
+#update-badge { color: var(--accent); }
+@media (max-width: 480px) {
+  .printer-field { flex-wrap: wrap; justify-content: flex-end; padding-bottom: 8px; }
+  .printer-field label { flex-basis: 100%; padding-bottom: 0; }
+}
