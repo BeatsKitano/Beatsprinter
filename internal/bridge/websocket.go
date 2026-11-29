@@ -43,14 +43,20 @@ func (a *API) serveSocket(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer a.slots.release(origin)
-	// ServeHTTP 已统一校验本机 Host 和浏览器 Origin，兼容用户允许任意业务站点接入的约定。
+	ctx, cancel := context.WithCancel(a.socketContext)
+	defer cancel()
+	conn := &siteConnection{origin, cancel}
+	if !a.access.register(conn) {
+		writeError(w, siteDenied())
+		return
+	}
+	defer a.access.remove(conn)
+	// Origin 已由公共入口校验，此处按桌面策略管理连接整个生命周期。
 	c, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
 	if err != nil {
 		return
 	}
 	defer c.CloseNow()
-	ctx, cancel := context.WithCancel(a.socketContext)
-	defer cancel()
 	if r.URL.Query().Get("events") == "printers" {
 		ctx = c.CloseRead(ctx)
 		snapshots, remove := a.statuses.subscribe()

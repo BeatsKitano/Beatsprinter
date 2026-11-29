@@ -22,6 +22,7 @@ const maxImagePixels = 24_000_000
 // Renderer 仅在 SVG/PNG 首次使用时启动系统 Chrome/Edge。常驻浏览器、每单独立标签页，
 // 不携带用户浏览器资料。Wails 的系统 WebView 只负责控制台，PDF 输入无需浏览器。
 type Renderer struct {
+	spool   spoolStore
 	mu      sync.Mutex
 	browser context.Context
 	stop    func()

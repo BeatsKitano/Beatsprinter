@@ -9,7 +9,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
-	"sync"
+	"time"
 
 	"github.com/klippa-app/go-pdfium"
 	"github.com/klippa-app/go-pdfium/enums"
@@ -25,7 +25,7 @@ const parallelRasterJobs = 2
 
 // WASM 模块随 Windows 可执行文件分发，首次使用时编译，后续任务共用编译结果。
 // 同时解码的任务数限制峰值内存。沙箱仅能读取系统字体，PDF 从内存传入。
-var windowsPDFPool = sync.OnceValues(func() (pdfium.Pool, error) {
+var windowsPDFPool = retryInitialization(5*time.Second, func() (pdfium.Pool, error) {
 	fonts := filepath.Join(os.Getenv("SystemRoot"), "Fonts")
 	return webassembly.Init(webassembly.Config{
 		MaxTotal: parallelRasterJobs,
@@ -44,7 +44,7 @@ var windowsPDFPool = sync.OnceValues(func() (pdfium.Pool, error) {
 
 // 每页生成一个文件，以免同时持有整单位图；任一页失败都发生在调用驱动之前。
 // 清单最后写入，本单结束时由 Prepare 的清理函数统一释放文件。
-func prepareSpoolFile(ctx context.Context, dir string, pdf []byte, paper Size, stock media) (string, error) {
+func prepareSpoolFile(ctx context.Context, job *spoolJob, pdf []byte, stock media) (string, error) {
 	pool, err := windowsPDFPool()
 	if err != nil {
 		return "", fmt.Errorf("初始化 Windows PDF 渲染器：%w", err)
@@ -82,8 +82,8 @@ func prepareSpoolFile(ctx context.Context, dir string, pdf []byte, paper Size, s
 	if dpi <= 0 || dpi > maxPrintDPI {
 		dpi = maxPrintDPI
 	}
-	width := paper.Width * dpi / millimetresPerInch
-	height := paper.Height * dpi / millimetresPerInch
+	width := stock.Width * dpi / millimetresPerInch
+	height := stock.Height * dpi / millimetresPerInch
 	scale := math.Min(1, math.Sqrt(maxImagePixels/(width*height)))
 	for i := 0; i < count.PageCount; i++ {
 		if err := ctx.Err(); err != nil {
@@ -95,38 +95,30 @@ func prepareSpoolFile(ctx context.Context, dir string, pdf []byte, paper Size, s
 			Height:      max(1, int(math.Floor(height*scale))),
 			RenderFlags: enums.FPDF_RENDER_FLAG_PRINTING | enums.FPDF_RENDER_FLAG_ANNOT,
 		}
-		path := filepath.Join(dir, fmt.Sprintf("page-%d.png", i))
-		if err := writeRasterPage(instance, request, path); err != nil {
+		if err := writeRasterPage(instance, request, job, fmt.Sprintf("page-%d.png", i)); err != nil {
 			return "", fmt.Errorf("渲染第 %d 页：%w", i+1, err)
 		}
 	}
 	layout := struct {
 		Size
 		Pages int `json:"pages"`
-	}{paper, count.PageCount}
+	}{stock.Size, count.PageCount}
 	manifest, err := json.Marshal(layout)
 	if err != nil {
 		return "", err
 	}
-	path := filepath.Join(dir, "pages.json")
-	return path, os.WriteFile(path, manifest, 0600)
+	return job.writeBytes("pages.json", manifest)
 }
 
-func writeRasterPage(instance pdfium.Pdfium, request requests.RenderPageInPixels, path string) error {
+func writeRasterPage(instance pdfium.Pdfium, request requests.RenderPageInPixels, job *spoolJob, name string) error {
 	page, err := instance.RenderPageInPixels(&request)
 	if err != nil {
 		return err
 	}
 	defer page.Cleanup()
-	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
-	if err != nil {
-		return err
-	}
-	encoder := png.Encoder{CompressionLevel: png.BestSpeed}
-	err = encoder.Encode(file, page.Result.RenderedImage)
-	closeErr := file.Close()
-	if err != nil {
-		return err
-	}
-	return closeErr
+	_, err = job.writeFile(name, func(w io.Writer) error {
+		encoder := png.Encoder{CompressionLevel: png.BestSpeed}
+		return encoder.Encode(w, page.Result.RenderedImage)
+	})
+	return err
 }

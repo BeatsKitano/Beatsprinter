@@ -26,6 +26,7 @@ const Address = "127.0.0.1:17861"
 var jobID = regexp.MustCompile("^[a-zA-Z0-9_-]{1,128}$")
 
 type API struct {
+	access          websiteAccess
 	Store           *Store
 	Worker          *Worker
 	Host            string
@@ -82,7 +83,7 @@ func writeError(w http.ResponseWriter, err error) {
 	respond(w, p.status, map[string]string{"errorCode": p.code, "message": p.message})
 }
 
-// 接受所有 HTTP/HTTPS 网站。Origin 仅给浏览器任务划分命名空间，不作为用户身份凭证。
+// 校验 HTTP/HTTPS 网页来源的格式，白名单和任务归属在通过格式校验后处理。
 func validOrigin(origin string) bool {
 	const maxOriginBytes = 2048 // 保证来源和任务号组成的持久化键有界。
 	if len(origin) > maxOriginBytes {
@@ -97,8 +98,12 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	origin := r.Header.Get("Origin")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	if r.Host != a.Host || !validOrigin(origin) {
+	if r.Host != a.Host || len(r.Header.Values("Origin")) != 1 || !validOrigin(origin) {
 		writeError(w, issue("origin-denied", "只接受有效网站来源和本机服务地址", 403))
+		return
+	}
+	if !a.access.allowed(origin) {
+		writeError(w, siteDenied())
 		return
 	}
 	w.Header().Set("Access-Control-Allow-Origin", origin)
@@ -171,6 +176,11 @@ func (a *API) dispatch(r *http.Request, origin string) (int, any, error) {
 	body, err := io.ReadAll(io.LimitReader(r.Body, printing.MaxBytes+1))
 	if err != nil || len(body) == 0 || len(body) > printing.MaxBytes {
 		return 0, nil, issue("invalid-document", "文档为空、传输中断或超过大小上限", 400)
+	}
+	a.access.mu.RLock()
+	defer a.access.mu.RUnlock()
+	if !a.access.permits(origin) {
+		return 0, nil, siteDenied()
 	}
 	job, err := a.Store.enqueue(origin, id, opt, body)
 	if err != nil {

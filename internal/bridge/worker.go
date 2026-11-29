@@ -25,13 +25,16 @@ const (
 	initialStorageBackoff = 250 * time.Millisecond
 	maxStorageBackoff     = 5 * time.Second
 	driverSubmitTimeout   = 2 * time.Minute
+	shutdownGrace         = 3 * time.Second
 )
 
 // 单调递增序号决定同一队列的提交顺序。调度器只串行分配，独立打印机可并行工作。
 type Worker struct {
-	wake chan struct{}
-	stop context.CancelFunc
-	done chan struct{}
+	wake     chan struct{}
+	stop     context.CancelFunc
+	done     chan struct{}
+	drain    context.Context
+	endDrain context.CancelFunc
 
 	// 多个打印机可能同时等待写盘。全部故障恢复后才允许继续派单。
 	mu     sync.Mutex
@@ -42,7 +45,11 @@ func NewWorker(store *Store, prepare Prepare) *Worker { return startWorker(store
 
 func startWorker(store dispatchStore, prepare Prepare) *Worker {
 	ctx, cancel := context.WithCancel(context.Background())
-	w := &Worker{wake: make(chan struct{}, 1), stop: cancel, done: make(chan struct{}), faults: make(map[error]struct{})}
+	drain, endDrain := context.WithCancel(context.Background())
+	w := &Worker{
+		wake: make(chan struct{}, 1), stop: cancel, done: make(chan struct{}),
+		drain: drain, endDrain: endDrain, faults: make(map[error]struct{}),
+	}
 	go w.loop(ctx, store, prepare)
 	w.Wake()
 	return w
@@ -55,7 +62,14 @@ func (w *Worker) Wake() {
 	}
 }
 
-func (w *Worker) Close() { w.stop(); <-w.done }
+// Close 立即停止派单和准备。已经交给系统的任务共用一次宽限期，尽量保存真实回执。
+func (w *Worker) Close() {
+	w.stop()
+	timer := time.AfterFunc(shutdownGrace, w.endDrain)
+	<-w.done
+	timer.Stop()
+	w.endDrain()
+}
 
 // Err 供桌面状态和接单接口读取。此处返回本地诊断，网页应使用固定错误码。
 func (w *Worker) Err() error {
@@ -114,6 +128,9 @@ func (w *Worker) loop(ctx context.Context, store dispatchStore, prepare Prepare)
 		case printer := <-finished:
 			delete(active, printer)
 		}
+		if ctx.Err() != nil {
+			return
+		}
 		if w.Err() != nil {
 			continue
 		}
@@ -141,25 +158,12 @@ func (w *Worker) loop(ctx context.Context, store dispatchStore, prepare Prepare)
 }
 
 func (w *Worker) dispatch(ctx context.Context, store dispatchStore, r record, prepare Prepare) {
-	transition := func(state, code, detail string) error {
+	transition := func(ctx context.Context, state, code, detail string) error {
 		return w.retryStorage(ctx, "写入打印任务状态失败", func() error {
 			return store.transition(&r, state, code, detail)
 		})
 	}
-	// 解析、提交及清理都可能调用第三方代码。提交边界已落盘时必须保留核对提示；
-	// 完成后的清理即使异常，也不能改写回执或再次提交任务。
-	defer func() {
-		if p := recover(); p != nil {
-			log.Printf("任务 %s 在 %s 阶段异常：%v\n%s", r.ID, r.State, p, debug.Stack())
-			switch r.State {
-			case preparing, queued:
-				transition(failed, "prepare-failed", "准备打印文档时发生异常")
-			case submitting:
-				transition(uncertain, "check-output", "系统提交期间发生异常，请核对出纸")
-			}
-		}
-	}()
-	if transition(preparing, "", "") != nil {
+	if transition(ctx, preparing, "", "") != nil {
 		return
 	}
 	var body []byte
@@ -174,36 +178,107 @@ func (w *Worker) dispatch(ctx context.Context, store dispatchStore, r record, pr
 		return
 	}
 	if readErr != nil {
-		transition(failed, "prepare-failed", readErr.Error())
+		transition(ctx, failed, "prepare-failed", readErr.Error())
 		return
 	}
-	doc, err := prepare(ctx, r.Options, body)
-	if err != nil {
-		if ctx.Err() != nil {
-			transition(queued, "", "")
-		} else {
-			transition(failed, "prepare-failed", err.Error())
+	if ctx.Err() != nil {
+		transition(ctx, queued, "", "")
+		return
+	}
+	// 驱动协程独占临时文件，不接触数据库。即使系统调用在退出期限后才返回，
+	// 它也只会清理文件，不能改写回执或再次发起打印。
+	results := make(chan driverResult, 1)
+	submit := make(chan context.Context)
+	finished := make(chan struct{})
+	go func(id string, options printing.Options) {
+		defer close(finished)
+		runDriver(ctx, prepare, id, options, body, submit, results)
+	}(r.ID, r.Options)
+	defer func() {
+		close(submit)
+		select {
+		case <-finished:
+		case <-w.drain.Done():
 		}
+	}()
+	var ready driverResult
+	select {
+	case ready = <-results:
+	case <-ctx.Done():
+	}
+	if ctx.Err() != nil {
+		transition(ctx, queued, "", "")
+		return
+	}
+	if ready.err != nil {
+		transition(ctx, failed, "prepare-failed", ready.err.Error())
+		return
+	}
+	if transition(ctx, submitting, "", ready.detail) != nil {
+		return
+	}
+	if ctx.Err() != nil {
+		transition(ctx, queued, "", "")
+		return
+	}
+	call, cancel := context.WithTimeout(w.drain, driverSubmitTimeout)
+	defer cancel()
+	// 只有 preparing 与 submitting 都成功落盘后才允许调用驱动。
+	select {
+	case submit <- call:
+	case <-ctx.Done():
+		transition(ctx, queued, "", "")
+		return
+	}
+	// 收到回执后也要在剩余宽限期内重试写盘。
+	var receipt driverResult
+	select {
+	case receipt = <-results:
+	case <-w.drain.Done():
+		select {
+		case receipt = <-results:
+		default:
+			transition(w.drain, uncertain, "check-output", "助手退出前未收到系统回执，请核对出纸")
+			return
+		}
+	}
+	if receipt.err != nil {
+		transition(w.drain, uncertain, "check-output", receipt.err.Error())
+		return
+	}
+	transition(w.drain, submitted, "", ready.detail+" "+receipt.detail)
+}
+
+type driverResult struct {
+	detail string
+	err    error
+}
+
+func runDriver(ctx context.Context, prepare Prepare, id string, options printing.Options, body []byte, submit <-chan context.Context, results chan<- driverResult) {
+	// 准备或提交发生异常时回复当前阶段。完成后即使清理异常也要保留原回执。
+	panicDetail := "准备打印文档时发生异常"
+	defer func() {
+		if p := recover(); p != nil {
+			log.Printf("任务 %s 调用打印驱动时发生异常：%v\n%s", id, p, debug.Stack())
+			if panicDetail != "" {
+				results <- driverResult{err: errors.New(panicDetail)}
+			}
+		}
+	}()
+	doc, err := prepare(ctx, options, body)
+	if err != nil {
+		results <- driverResult{err: err}
 		return
 	}
 	defer doc.Close()
-	if ctx.Err() != nil {
-		transition(queued, "", "")
+	results <- driverResult{detail: doc.Notes}
+	panicDetail = ""
+	call, ok := <-submit
+	if !ok {
 		return
 	}
-	if transition(submitting, "", doc.Notes) != nil {
-		return
-	}
-	if ctx.Err() != nil {
-		transition(queued, "", "")
-		return
-	}
-	call, cancel := context.WithTimeout(ctx, driverSubmitTimeout)
-	defer cancel()
+	panicDetail = "系统提交期间发生异常，请核对出纸"
 	receipt, err := doc.Submit(call)
-	if err != nil {
-		transition(uncertain, "check-output", err.Error())
-		return
-	}
-	transition(submitted, "", doc.Notes+" "+receipt)
+	results <- driverResult{detail: receipt, err: err}
+	panicDetail = ""
 }

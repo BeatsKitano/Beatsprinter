@@ -75,10 +75,18 @@ func TestDesktopPrinterWorkspace(t *testing.T) {
 			t.Fatal(err)
 		}
 		expect("!document.querySelector('#history-dialog').open")
-		for _, name := range []string{"services", "integration", "dependencies", "updates"} {
+		for _, name := range []string{"services", "websites", "integration", "dependencies", "updates"} {
 			click("[data-view=" + name + "]")
 			expect("Array.from(document.querySelectorAll('[data-settings-pane]')).filter(p => p.getClientRects().length).map(p => p.dataset.settingsPane).join(',') === '" + name + "'")
 		}
+		click("[data-view=websites]")
+		expect("!document.querySelector('#website-fields').disabled")
+		click("#website-enabled")
+		if _, err := chromedp.Run(ctx, chromedp.SendKeys("#website-domains", "erp.example.com")); err != nil {
+			t.Fatal(err)
+		}
+		click("#website-form button")
+		expect("document.querySelector('#website-result').textContent.includes('允许 1 个域名')")
 		click("[data-view=printers]")
 		expect("document.documentElement.scrollWidth <= window.innerWidth && document.querySelector('#printers').getClientRects().length > 0")
 	}

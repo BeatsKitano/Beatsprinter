@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"sync"
 	"time"
 
 	"github.com/BeatsKitano/Beatsprinter/internal/bridge"
@@ -62,8 +63,16 @@ func (d *Desktop) open() error {
 		l.Close()
 		return err
 	}
+	// 队列独占锁已由本实例持有，此时才可回收上次异常退出留下的任务文件。
+	if err := d.renderer.OpenSpool(dir); err != nil {
+		d.store.Close()
+		d.store = nil
+		l.Close()
+		return fmt.Errorf("无法打开打印临时目录：%w", err)
+	}
 	d.worker = bridge.NewWorker(d.store, d.renderer.Prepare)
 	d.api = bridge.NewAPI(d.store, d.worker, bridge.Address)
+	d.api.LoadWebsiteRules(filepath.Join(dir, "website-rules.json"))
 	d.server = bridge.Serve(l, d.api)
 	// 示例站点使用独立来源，浏览器和业务网站走相同的跨域 SDK 流程。
 	d.startDemo()
@@ -196,9 +205,15 @@ func run() error {
 		return err
 	}
 	activity := newTrayActivity()
-	defer activity.stop()
+	// macOS 的原生退出可在 Run 返回前结束进程，须在退出钩子内等待驱动回执。
+	// defer 兼顾窗口创建失败等提前返回路径，共用同一清理动作。
+	shutdown := sync.OnceFunc(func() {
+		activity.stop()
+		desktop.shutdown()
+	})
+	defer shutdown()
 	app := application.New(application.Options{
-		Name: "Beatsprinter", Icon: icon, OnShutdown: activity.stop,
+		Name: "Beatsprinter", Icon: icon, OnShutdown: shutdown,
 		Services: []application.Service{application.NewService(desktop)},
 		Assets:   application.AssetOptions{Handler: application.BundledAssetFileServer(assets)},
 		Windows:  application.WindowsOptions{DisableQuitOnLastWindowClosed: true},
@@ -209,7 +224,6 @@ func run() error {
 	})
 	// 单实例锁由 Wails 在 New 中取得，第二次启动不会打开数据库、占用端口或创建托盘项。
 	desktop.startup()
-	defer desktop.shutdown()
 	window := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name: consoleWindowName, Title: "Beatsprinter", URL: "/", Width: 900, Height: 600, MinWidth: 400, MinHeight: 400,
 	})

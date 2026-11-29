@@ -46,6 +46,8 @@ if ($env:BP_OPERATION -eq 'media') {
 if ($env:BP_OPERATION -ne 'print') { throw 'Unknown operation' }
 
 # 合成、裁切和渲染均已在提交前完成。副本复用同一张页面图片。
+# 只读共享拒绝删除清单。助手若在打印中崩溃，重启清理会等待此子进程结束。
+$manifestLease = [IO.File]::OpenRead($env:BP_DOCUMENT)
 $layout = Get-Content -Raw -LiteralPath $env:BP_DOCUMENT | ConvertFrom-Json
 $directory = [IO.Path]::GetDirectoryName($env:BP_DOCUMENT)
 $doc = New-Object Drawing.Printing.PrintDocument
@@ -77,4 +79,4 @@ try {
   $doc.Print()
   [Console]::Out.WriteLine('BEATSPRINTER_SUBMITTED_V1')
   [Console]::Out.Flush()
-} finally { $doc.Dispose() }
+} finally { $doc.Dispose(); $manifestLease.Dispose() }

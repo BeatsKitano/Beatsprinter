@@ -16,6 +16,7 @@ onUnmounted(() => disconnect?.());
   <form ref="form">
     <label>打印机 <select name="printer"></select></label>
     <button name="print" type="submit" disabled>打印测试页</button>
+    <button name="retry" type="button" disabled>按原任务号重试</button>
     <button name="lookup" type="button">查询回执</button>
     <output name="receipt" aria-live="polite"></output>
   </form>

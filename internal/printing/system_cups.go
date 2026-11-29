@@ -75,17 +75,23 @@ func selectedMedia(ctx context.Context, name string) media {
 	return media{Size: paperDimensions(keyword, string(ppd)), keyword: keyword}
 }
 
+// CUPS 读取单个 PDF，已打开的文件描述符在目录清理后仍然有效。
+func removeAbandonedJob(dir string) (bool, error) { return false, os.RemoveAll(dir) }
+
 // CUPS 直接接收合成 PDF，保留字形和矢量线条。
-func prepareSpoolFile(_ context.Context, dir string, pdf []byte, _ Size, _ media) (string, error) {
-	file := filepath.Join(dir, "document.pdf")
-	return file, os.WriteFile(file, pdf, 0600)
+func prepareSpoolFile(_ context.Context, job *spoolJob, pdf []byte, _ media) (string, error) {
+	return job.writeBytes("document.pdf", pdf)
 }
 
-func spool(ctx context.Context, opt Options, file string, page Size, keyword string) (string, error) {
-	if keyword == "" {
-		keyword = fmt.Sprintf("Custom.%.3fx%.3fmm", page.Width, page.Height)
+func cupsMediaOption(stock media) string {
+	if stock.keyword != "" {
+		return "media=" + stock.keyword
 	}
-	return cups(ctx, "lp", "-d", opt.Printer, "-n", strconv.Itoa(opt.Copies), "-o", "media="+keyword, "-o", "print-scaling=none", "-o", "position=top-left", file)
+	return fmt.Sprintf("media=Custom.%.3fx%.3fmm", stock.Width, stock.Height)
+}
+
+func spool(ctx context.Context, opt Options, file string, stock media) (string, error) {
+	return cups(ctx, "lp", "-d", opt.Printer, "-n", strconv.Itoa(opt.Copies), "-o", cupsMediaOption(stock), "-o", "print-scaling=none", "-o", "position=top-left", file)
 }
 
 // 先读取选中选项的精确物理宽高，再解析有单位的尺寸；禁止把无单位 4x6 当毫米。

@@ -86,7 +86,7 @@ func TestIntegrationArchive(t *testing.T) {
 // 设置里的每种语言都读取发布包的完整源文件，未知种类不应读取本机路径。
 func TestIntegrationExamples(t *testing.T) {
 	desktop := Desktop{}
-	for kind, marker := range map[string]string{"ts": "HTMLFormElement", "react": "useEffect", "vue": "onUnmounted", "js": "client.print("} {
+	for kind, marker := range map[string]string{"ts": "HTMLFormElement", "react": "useEffect", "vue": "onUnmounted", "js": "task.start("} {
 		source, err := desktop.IntegrationExample(kind)
 		if err != nil || !strings.Contains(source, marker) {
 			t.Fatalf("%s 示例不可用：%v", kind, err)
@@ -201,4 +201,60 @@ func TestBrowserDemoRoundTrip(t *testing.T) {
 			time.Sleep(40 * time.Millisecond)
 		}
 	}
+	// 让助手正常接单，再从浏览器丢弃首次 PUT 回执。连点和同号重试都只应产生一笔驱动提交。
+	if err := chromedp.Do(ctx, chromedp.Navigate(web.URL+"/?transport=http"), chromedp.WaitReady("#print:not([disabled])")); err != nil {
+		t.Fatal(err)
+	}
+	err = chromedp.Do(ctx, chromedp.Evaluate[chromedp.Void](`(() => {
+		const send = window.fetch;
+		window.testPuts = 0;
+		window.fetch = async (...args) => {
+			const response = await send(...args);
+			if (args[1]?.method === 'PUT' && ++window.testPuts === 1) throw new Error('模拟回执丢失');
+			return response;
+		};
+		const print = document.querySelector('#print');
+		print.click(); print.click();
+		return {};
+	})()`), chromedp.WaitReady("#retry:not([disabled])"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lostID, err := chromedp.Run(ctx, chromedp.Evaluate[string](`sessionStorage.getItem('job')`))
+	if err != nil || lostID == "" {
+		t.Fatalf("未保存丢失回执的任务号：%q，%v", lostID, err)
+	}
+	// 回执中断后再次点击主按钮，取消“新建任务”应保持当前编号及原始请求。
+	if ok, err := chromedp.Run(ctx, chromedp.Evaluate[bool](fmt.Sprintf(`(() => {
+		let asked = false;
+		window.confirm = () => { asked = true; return false; };
+		document.querySelector('#print').click();
+		return asked && sessionStorage.getItem('job') === %q;
+	})()`, lostID))); err != nil || !ok {
+		t.Fatalf("未核对的任务可被普通连点覆盖：%v", err)
+	}
+	if err := chromedp.Do(ctx, chromedp.Click("#retry"), chromedp.WaitReady("#lookup:not([disabled])")); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := chromedp.Run(ctx, chromedp.Evaluate[bool](fmt.Sprintf(`window.testPuts === 1 && document.querySelector('#status').textContent.startsWith(%q) && document.querySelector('#retry').disabled`, lostID))); err != nil || !ok {
+		t.Fatalf("同号查询错误或已接单任务再次提交：%v", err)
+	}
+	select {
+	case <-submitted:
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	// 刷新后自动查原编号，原文档已释放，不能直接重发。
+	if err := chromedp.Do(ctx, chromedp.Reload(), chromedp.WaitReady("#print:not([disabled])")); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := chromedp.Run(ctx, chromedp.Evaluate[bool](fmt.Sprintf(`document.querySelector('#status').textContent.startsWith(%q) && document.querySelector('#retry').disabled && document.querySelector('#print-label').textContent === '新建任务并打印'`, lostID))); err != nil || !ok {
+		t.Fatalf("刷新后未恢复原编号或仍可重发：%v", err)
+	}
+	select {
+	case extra := <-submitted:
+		t.Fatalf("原任务被重复交给驱动：%+v", extra)
+	default:
+	}
+
 }

@@ -15,7 +15,7 @@ import (
 
 // 仅把显式列出的公开文件交给浏览器。桌面控制台、任务数据库和本机文件均不在静态路由中。
 //
-//go:embed examples/index.html examples/demo.js examples/integration/* sdk/client.js sdk/websocket.js sdk/client.d.ts frontend/printer-status.d.ts internal/bridge/testpage.pdf frontend/icons.svg frontend/style.css frontend/icon.png frontend/theme.js frontend/printer-status.js
+//go:embed examples/index.html examples/demo.js examples/integration/* sdk/client.js sdk/websocket.js sdk/client.d.ts sdk/print-task.js sdk/print-task.d.ts frontend/printer-status.d.ts internal/bridge/testpage.pdf frontend/icons.svg frontend/style.css frontend/icon.png frontend/theme.js frontend/printer-status.js
 var demoFiles embed.FS
 
 const demoAddress = "127.0.0.1:17862"
@@ -25,8 +25,9 @@ var demoAssets = map[string]string{
 	"/printer-status.js": "frontend/printer-status.js",
 	"/theme.js":          "frontend/theme.js", "/style.css": "frontend/style.css", "/icon.png": "frontend/icon.png",
 	"/icons.svg": "frontend/icons.svg", "/client.js": "sdk/client.js", "/testpage.pdf": "internal/bridge/testpage.pdf",
-	"/websocket.js": "sdk/websocket.js",
-	"/client.d.ts":  "sdk/client.d.ts", "/printer-status.d.ts": "frontend/printer-status.d.ts",
+	"/websocket.js":  "sdk/websocket.js",
+	"/print-task.js": "sdk/print-task.js", "/print-task.d.ts": "sdk/print-task.d.ts",
+	"/client.d.ts": "sdk/client.d.ts", "/printer-status.d.ts": "frontend/printer-status.d.ts",
 	"/integration/print-form.ts":  "examples/integration/print-form.ts",
 	"/integration/ReactPrint.tsx": "examples/integration/ReactPrint.tsx",
 	"/integration/VuePrint.vue":   "examples/integration/VuePrint.vue",

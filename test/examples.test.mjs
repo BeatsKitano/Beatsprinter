@@ -37,3 +37,70 @@ test("示例的入口、模块和配置可携带查询串，未公开文件仍�
   }
   assert.equal((await fetch(url + "/go.mod?x=1")).status, 404);
 });
+
+// 使用内存回执和浏览器同样的 Blob 验证同号重试。真实网页的丢包和连续点击另有 Chrome 集成验证。
+test("原号重试保留提交时的设备、文档和份数，刷新仅恢复查询", async t => {
+  const { PrintTask } = await import("../sdk/print-task.js");
+  const saved = new Map();
+  t.mock.method(globalThis, "fetch", () => { throw new Error("测试禁止加载网络资源"); });
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, "sessionStorage");
+  Object.defineProperty(globalThis, "sessionStorage", { configurable: true, value: {
+    getItem: key => saved.get(key) ?? null, setItem: (key, value) => saved.set(key, value),
+  } });
+  t.after(() => {
+    if (descriptor) Object.defineProperty(globalThis, "sessionStorage", descriptor);
+    else delete globalThis.sessionStorage;
+  });
+  let state;
+  let lookupError;
+  const sent = [];
+  const queried = [];
+  const client = {
+    async print(request) {
+      assert.equal(saved.get("job"), request.jobId);
+      sent.push(request);
+      if (sent.length === 1) throw new Error("回执丢失");
+      return { id: request.jobId, state: "queued" };
+    },
+    async status(id) {
+      queried.push(id);
+      if (lookupError) throw lookupError;
+      return { id, state };
+    },
+  };
+  const task = new PrintTask("job");
+  const options = { document: new Blob(["原文档"]), printer: "队列1", copies: 3, width: 60, height: 40 };
+  await assert.rejects(task.start(client, options), /回执丢失/);
+  const id = task.id;
+  Object.assign(options, { document: new Blob(["替换的文档"]), printer: "队列2", copies: 1, width: 30, height: 20 });
+  // 查询本身中断时不打印，即使用户明确按了重试。
+  lookupError = new Error("连接中断");
+  await assert.rejects(task.retry(client), /连接中断/);
+  assert.equal(sent.length, 1);
+  lookupError = Object.assign(new Error("无回执"), { status: 404, code: "not-found" });
+  await task.retry(client);
+  assert.equal(sent.length, 2);
+  assert.equal(sent[0], sent[1]);
+  assert.deepEqual([id, "队列1", 3, 60, 40, "原文档"],
+    [sent[1].jobId, sent[1].printer, sent[1].copies, sent[1].width, sent[1].height, await sent[1].document.text()]);
+  lookupError = null;
+  state = "failed";
+  await task.lookup(client);
+  await task.retry(client);
+  assert.equal(sent[2], sent[0]);
+  state = "uncertain";
+  await task.lookup(client);
+  assert.equal(task.canRetry, false);
+  await task.retry(client);
+  assert.equal(sent.length, 3);
+  const restored = new PrintTask("job");
+  state = "failed";
+  await restored.lookup(client);
+  await restored.retry(client);
+  assert.equal(restored.canRetry, false);
+  assert.equal(sent.length, 3);
+  assert.deepEqual([...new Set(queried)], [id]);
+  await restored.start(client, options);
+  assert.notEqual(restored.id, id);
+  assert.equal(sent.at(-1).printer, "队列2");
+});

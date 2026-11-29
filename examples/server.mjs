@@ -13,6 +13,7 @@ const files = new Map([
   ["/icons.svg", ["../frontend/icons.svg", "image/svg+xml"]],
   ["/demo.js", ["./demo.js", "text/javascript"]],
   ["/websocket.js", ["../sdk/websocket.js", "text/javascript"]],
+  ["/print-task.js", ["../sdk/print-task.js", "text/javascript"]],
   ["/client.js", ["../sdk/client.js", "text/javascript"]],
 ]);
 export function createDemoServer() {

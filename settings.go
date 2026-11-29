@@ -17,22 +17,24 @@ import (
 var manifest []byte
 
 type SettingsInfo struct {
-	Version         string   `json:"version"`
-	Platform        string   `json:"platform"`
-	Protocol        int      `json:"protocol"`
-	APIBase         string   `json:"apiBase"`
-	WebSocketURL    string   `json:"webSocketURL"`
-	APIOnline       bool     `json:"apiOnline"`
-	QueuePath       string   `json:"queuePath"`
-	CanRecoverQueue bool     `json:"canRecoverQueue"`
-	QueueBackup     string   `json:"queueBackup"`
-	QueueError      string   `json:"queueError"`
-	APIError        string   `json:"apiError"`
-	DemoURL         string   `json:"demoURL"`
-	DemoError       string   `json:"demoError"`
-	Backend         string   `json:"backend"`
-	WebView         string   `json:"webView"`
-	Components      []string `json:"components"`
+	WebsiteRules     bridge.WebsiteRules `json:"websiteRules"`
+	WebsiteRuleError string              `json:"websiteRuleError,omitempty"`
+	Version          string              `json:"version"`
+	Platform         string              `json:"platform"`
+	Protocol         int                 `json:"protocol"`
+	APIBase          string              `json:"apiBase"`
+	WebSocketURL     string              `json:"webSocketURL"`
+	APIOnline        bool                `json:"apiOnline"`
+	QueuePath        string              `json:"queuePath"`
+	CanRecoverQueue  bool                `json:"canRecoverQueue"`
+	QueueBackup      string              `json:"queueBackup"`
+	QueueError       string              `json:"queueError"`
+	APIError         string              `json:"apiError"`
+	DemoURL          string              `json:"demoURL"`
+	DemoError        string              `json:"demoError"`
+	Backend          string              `json:"backend"`
+	WebView          string              `json:"webView"`
+	Components       []string            `json:"components"`
 }
 
 // 设置和更新检查共用构建清单里的版本号。
@@ -56,6 +58,9 @@ func (d *Desktop) Settings() (SettingsInfo, error) {
 		WebSocketURL: "ws://" + bridge.Address + "/v1/ws", APIOnline: d.server != nil, APIError: d.startupError,
 		DemoURL: d.demoURL, DemoError: d.demoError,
 		Components: []string{"Go " + strings.TrimPrefix(runtime.Version(), "go")},
+	}
+	if d.api != nil {
+		s.WebsiteRules, s.WebsiteRuleError = d.api.WebsiteRules()
 	}
 	s.QueuePath = d.recovery.path
 	s.CanRecoverQueue, s.QueueBackup = d.recovery.status()
@@ -90,4 +95,12 @@ func (d *Desktop) Settings() (SettingsInfo, error) {
 		}
 	}
 	return s, nil
+}
+
+// SaveWebsiteRules 只暴露给本机 Wails 控制台，网站 API 不提供修改入口。
+func (d *Desktop) SaveWebsiteRules(rules bridge.WebsiteRules) (bridge.WebsiteRules, error) {
+	if d.api == nil {
+		return bridge.WebsiteRules{}, fmt.Errorf("打印服务尚未就绪")
+	}
+	return d.api.SaveWebsiteRules(rules)
 }

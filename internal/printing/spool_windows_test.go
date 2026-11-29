@@ -13,6 +13,7 @@ import (
 
 	"github.com/klippa-app/go-pdfium/requests"
 	"github.com/pdfcpu/pdfcpu/pkg/api"
+	"golang.org/x/sys/windows"
 )
 
 // 真正调用 Windows 提交子进程，仅使用 Microsoft 的文件打印机。测试注入输出文件名，
@@ -60,6 +61,9 @@ func TestWindowsPrintToPDF(t *testing.T) {
 		t.Fatal(err)
 	}
 	var r Renderer
+	if err := r.OpenSpool(dir); err != nil {
+		t.Fatal(err)
+	}
 	defer r.Close()
 	doc, err := r.Prepare(ctx, Options{Size: Size{60, 40}, Printer: printer, Copies: 3, Type: "application/pdf"}, input)
 	if err != nil {
@@ -179,5 +183,60 @@ func TestWindowsDiscoveryScript(t *testing.T) {
 		if m := selectedMedia(ctx, virtualPrinter); !m.Size.Valid() {
 			t.Fatalf("无法读取文件打印机的纸型：%+v", m)
 		}
+	}
+}
+
+// 使用和 PowerShell OpenRead 相同的共享模式，验证前一实例退出时尚在读取的分页不会被删除。
+func TestRecoverWhileWindowsDriverReads(t *testing.T) {
+	dir := t.TempDir()
+	var previous, next Renderer
+	if err := previous.OpenSpool(dir); err != nil {
+		t.Fatal(err)
+	}
+	job, err := previous.spool.newJob()
+	if err != nil {
+		t.Fatal(err)
+	}
+	manifest, err := job.writeBytes("pages.json", []byte("{}"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, err := job.writeBytes("page-0.png", []byte("page"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	name, err := windows.UTF16PtrFromString(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	handle, err := windows.CreateFile(name, windows.GENERIC_READ, windows.FILE_SHARE_READ, nil, windows.OPEN_EXISTING, windows.FILE_ATTRIBUTE_NORMAL, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if handle != windows.InvalidHandle {
+			windows.CloseHandle(handle)
+		}
+	}()
+	if err := next.OpenSpool(dir); err != nil {
+		t.Fatal(err)
+	}
+	if next.spool.used != 6 {
+		t.Fatalf("未计入前一实例的 %d 字节", next.spool.used)
+	}
+	if _, err := os.Stat(page); err != nil {
+		t.Fatal(err)
+	}
+	if err := windows.CloseHandle(handle); err != nil {
+		t.Fatal(err)
+	}
+	handle = windows.InvalidHandle
+	fresh, err := next.spool.newJob()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fresh.close()
+	if _, err := os.Stat(job.dir); !os.IsNotExist(err) || next.spool.used != 0 {
+		t.Fatalf("驱动结束后未释放旧目录：%v，剩余占用 %d", err, next.spool.used)
 	}
 }

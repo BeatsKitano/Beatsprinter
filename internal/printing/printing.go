@@ -5,7 +5,6 @@ import (
 	"context"
 	"fmt"
 	"math"
-	"os"
 	"time"
 )
 
@@ -62,6 +61,16 @@ type media struct {
 	keyword string
 	dpi     float64 // Windows 驱动返回的有效分辨率，仅用于最后一步栅格化。
 }
+
+// 合成与系统提交共用同一个纸型。无法确认物理尺寸的关键字也必须一并丢弃。
+func (m media) resolve(template Size) (media, string) {
+	if m.Valid() {
+		return m, "驱动"
+	}
+	m.Size, m.keyword = template, ""
+	return m, "模板"
+}
+
 type Prepared struct {
 	File   string
 	Notes  string
@@ -87,34 +96,28 @@ func (r *Renderer) Prepare(parent context.Context, opt Options, data []byte) (*P
 	if !found {
 		return nil, fmt.Errorf("队列 %q 已不可用，请刷新列表", opt.Printer)
 	}
-	stock := selectedMedia(ctx, opt.Printer)
-	page, source := stock.Size, "驱动"
-	if !page.Valid() {
-		page = opt.Size
-		source = "模板"
-	}
-	dir, err := os.MkdirTemp("", "beatsprinter-job-")
+	stock, source := selectedMedia(ctx, opt.Printer).resolve(opt.Size)
+	job, err := r.spool.newJob()
 	if err != nil {
 		return nil, err
 	}
-	cleanup := func() { _ = os.RemoveAll(dir) }
 	// 准备阶段持有目录，保证解析器报错或 panic 时同样清理正文。
 	// 成功返回后由调度器在系统提交结束时统一调用 Close。
 	handedOff := false
 	defer func() {
 		if !handedOff {
-			cleanup()
+			job.close()
 		}
 	}()
-	pdf, err := r.Document(ctx, opt, data, page)
+	pdf, err := r.Document(ctx, opt, data, stock.Size)
 	if err != nil {
 		return nil, err
 	}
-	file, err := prepareSpoolFile(ctx, dir, pdf, page, stock)
+	file, err := prepareSpoolFile(ctx, job, pdf, stock)
 	if err != nil {
 		return nil, err
 	}
 	handedOff = true
-	return &Prepared{File: file, Notes: fmt.Sprintf("%s纸型 %.2f×%.2f mm · 100%%", source, page.Width, page.Height),
-		Close: cleanup, Submit: func(ctx context.Context) (string, error) { return spool(ctx, opt, file, page, stock.keyword) }}, nil
+	return &Prepared{File: file, Notes: fmt.Sprintf("%s纸型 %.2f×%.2f mm · 100%%", source, stock.Width, stock.Height),
+		Close: job.close, Submit: func(ctx context.Context) (string, error) { return spool(ctx, opt, file, stock) }}, nil
 }

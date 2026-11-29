@@ -28,12 +28,13 @@
           </select></label>
           <label>打印张数<input id="copies" aria-describedby="copies-hint" type="number" min="1" max="100" step="1" value="1" required></label>
         </div>
-        <div class="demo-actions"><p id="copies-hint">每次 1–100 张</p><button class="primary" id="print" disabled><svg class="icon" aria-hidden="true"><use href="./icons.svg#printer"></use></svg>打印标签</button></div>
+        <div class="demo-actions"><p id="copies-hint">每次 1–100 张</p><button class="primary" id="print" disabled><svg class="icon" aria-hidden="true"><use href="./icons.svg#printer"></use></svg><span id="print-label">打印标签</span></button></div>
       </section>
       <section class="panel" aria-labelledby="receipt-title">
         <div class="section-heading">
           <h2 id="receipt-title"><svg class="icon" aria-hidden="true"><use href="./icons.svg#jobs"></use></svg>任务回执</h2>
-          <button id="lookup"><svg class="icon" aria-hidden="true"><use href="./icons.svg#search"></use></svg>查询上次任务</button>
+          <button id="retry" disabled>按原任务号重试</button>
+          <button id="lookup" disabled><svg class="icon" aria-hidden="true"><use href="./icons.svg#search"></use></svg>查询上次任务</button>
         </div>
         <output id="status" aria-live="polite">正在查找打印机…</output>
       </section>

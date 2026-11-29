@@ -266,3 +266,17 @@ summary { cursor: pointer; }
   .printer-field { flex-wrap: wrap; justify-content: flex-end; padding-bottom: 8px; }
   .printer-field label { flex-basis: 100%; padding-bottom: 0; }
 }
+
+/* 规则编辑区沿用设置面板的间距，开关保留原生键盘和辅助功能行为。 */
+#website-form { padding-block: 14px; }
+#website-fields { display: grid; gap: 9px; padding: 0; border: none; min-width: 0; }
+.website-switch { display: flex; align-items: center; justify-content: space-between; }
+#website-enabled { appearance: none; width: 34px; height: 20px; border-radius: 20px; margin: 0; background: var(--tertiary); cursor: pointer; }
+#website-enabled::before { content: ""; display: block; width: 16px; height: 16px; margin: 2px; border-radius: 50%; background: white; }
+#website-enabled:checked { background: var(--fill-blue); }
+#website-enabled:checked::before { transform: translateX(14px); }
+#website-fields label[for="website-domains"] { padding-top: 8px; font-weight: 600; }
+#website-domains { resize: vertical; min-height: 64px; width: 100%; font: inherit; padding: 8px 10px; color: var(--text); background: var(--canvas); border: 1px solid var(--line); border-radius: 7px; }
+#website-domains:focus-visible { outline: 2px solid var(--interactive); }
+#website-fields button { justify-self: end; }
+#website-result:not(:empty) { margin-top: 9px; }

@@ -68,9 +68,45 @@ function navigate(view) {
   }
   for (const pane of panes) pane.hidden = pane.dataset.settingsPane !== view;
   if (isHome) printers.refreshConnections();
+  else if (view === "websites") loadWebsites();
   else loadSettings();
 }
 for (const button of navButtons) button.onclick = () => navigate(button.dataset.view);
+// 表单首次打开时读取已保存的策略。切换侧栏保留草稿，只有保存成功才更新生效状态。
+const websiteFields = el("website-fields");
+const websiteEnabled = el("website-enabled");
+const websiteDomains = el("website-domains");
+const websiteResult = el("website-result");
+let websiteLoaded = false;
+function showRules(rules) {
+  websiteEnabled.checked = rules.enabled;
+  websiteDomains.value = (rules.domains || []).join("\n");
+}
+async function loadWebsites() {
+  if (websiteLoaded) return;
+  try {
+    const info = await Call.ByName("main.Desktop.Settings");
+    if (websiteLoaded) return;
+    if (!info.apiOnline) throw new Error(info.apiError || "打印服务尚未就绪");
+    showRules(info.websiteRules);
+    websiteResult.textContent = info.websiteRuleError || "";
+    websiteLoaded = true;
+    websiteFields.disabled = false;
+  } catch (error) { websiteResult.textContent = String(error?.message || error); }
+}
+el("website-form").onsubmit = async event => {
+  event.preventDefault();
+  if (websiteFields.disabled) return;
+  websiteFields.disabled = true;
+  try {
+    const rules = await Call.ByName("main.Desktop.SaveWebsiteRules", {
+      enabled: websiteEnabled.checked, domains: websiteDomains.value.split("\n")
+    });
+    showRules(rules);
+    websiteResult.textContent = rules.enabled ? "白名单已生效，允许 " + rules.domains.length + " 个域名。" : "已保存，网站访问已开放。";
+  } catch (error) { websiteResult.textContent = String(error?.message || error); }
+  finally { websiteFields.disabled = false; }
+};
 const openDemo = el("open-demo");
 function showQueueBackup(path) {
   el("queue-backup").hidden = !path;

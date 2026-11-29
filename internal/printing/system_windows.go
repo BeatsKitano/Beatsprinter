@@ -5,6 +5,7 @@ import (
 	"context"
 	_ "embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"os"
@@ -13,6 +14,8 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+
+	"golang.org/x/sys/windows"
 )
 
 // 脚本是随二进制嵌入的固定代码。网页输入只通过环境传递，不能拼接进 PowerShell 命令。
@@ -79,9 +82,10 @@ func selectedMedia(ctx context.Context, name string) media {
 	}
 	return media{Size: s.Size, keyword: "driver", dpi: s.DPI}
 }
-func spool(ctx context.Context, opt Options, file string, page Size, selected string) (string, error) {
-	if selected != "" {
-		page = Size{}
+func spool(ctx context.Context, opt Options, file string, stock media) (string, error) {
+	var page Size
+	if stock.keyword == "" {
+		page = stock.Size
 	}
 	return windowsCall(ctx, "print", opt.Printer, file, opt.Copies, page)
 }
@@ -98,4 +102,17 @@ func windowsReceipt(stdout, stderr string, processErr error) (string, error) {
 		return "", fmt.Errorf("Windows 打印服务：%s (%w)", strings.TrimSpace(stderr), processErr)
 	}
 	return "", fmt.Errorf("Windows 打印进程未返回提交确认，请核对出纸")
+}
+
+// 子进程整个提交期间对清单持有只读共享句柄。先删除清单可与打开句柄互斥，
+// 确认无人读取后才清理分页文件，避免重启遇到孤立 PowerShell 时让打印中途缺页。
+func removeAbandonedJob(dir string) (bool, error) {
+	err := os.Remove(filepath.Join(dir, "pages.json"))
+	if errors.Is(err, windows.ERROR_SHARING_VIOLATION) {
+		return true, nil
+	}
+	if err != nil && !os.IsNotExist(err) {
+		return false, err
+	}
+	return false, os.RemoveAll(dir)
 }

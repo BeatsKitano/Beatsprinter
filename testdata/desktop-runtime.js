@@ -20,6 +20,7 @@ window.desktopFixture = {
   submissions: [],
   receive(printers) { listeners.get("job:received")?.({ data: { printers } }); },
 };
+let websiteRules = {enabled:false, domains:[]};
 export const Call = {
   async ByName(name, arg) {
     switch (name) {
@@ -29,14 +30,15 @@ export const Call = {
       case "main.Desktop.PrintTestPage":
         window.desktopFixture.submissions.push(arg);
         return makeJob(arg, "test-page-" + arg, 0);
+      case "main.Desktop.SaveWebsiteRules": websiteRules = {enabled:arg.enabled, domains:arg.domains.filter(Boolean)}; return websiteRules;
       case "main.Desktop.Settings":
         return {
-          version: "0.1.18", platform: "darwin / arm64", protocol: 1,
+          websiteRules, version: "0.1.19", platform: "darwin / arm64", protocol: 1,
           apiOnline: true, apiBase: "http://127.0.0.1:17861/v1", webSocketURL: "ws://127.0.0.1:17861/v1/ws",
           demoURL: "http://127.0.0.1:17862", queuePath: "~/Library/Application Support/Beatsprinter/queue.db",
           backend: "CUPS", webView: "系统 WebKit", components: ["Go 1.27.4", "Wails 3.1.0"],
         };
-      case "main.Desktop.CheckForUpdate": return { current: "0.1.18", latest: "0.1.18" };
+      case "main.Desktop.CheckForUpdate": return { current: "0.1.19", latest: "0.1.19" };
       default: throw Error("测试未定义此桌面调用：" + name);
     }
   },

@@ -133,7 +133,9 @@ Wails 3.1 的 YAML 构建需要此开关，成功后可在构建日志的 Output
 
 打开侧栏「网页集成 → 下载示例」，将 ZIP 解压并部署到网站的同一目录，通过 HTTP(S) 打开 index.html。复用其中的 `bindPrinterSelect(client, select)`，调用 `refresh()` 后即可按名称选择打印机并持续看到在线、离线或未知。组件卸载时调用 `dispose()`。
 
-业务网站可直接导入 [浏览器 SDK](sdk/client.js)，集成方式见[完整示例](examples/demo.js)。**开放访问。** 助手运行期间，任何能连接本机服务的 HTTP/HTTPS 网站均可列出打印机并提交任务，无需在助手中配对或登记。浏览器和企业策略可能提示授权或阻止本地网络请求。业务网站应在目标浏览器验证连接，正式部署优先使用 HTTPS。
+业务网站可直接导入 [浏览器 SDK](sdk/client.js)，集成方式见[完整示例](examples/demo.js)。**网站访问。** 默认关闭白名单，所有能连接本机服务的 HTTP/HTTPS 网站均可使用。要限制访问，打开「设置 → 网站访问」，勾选「启用网站白名单」，每行填写一个完整域名或 IP（例如 `erp.example.com`），点击「保存规则」。域名精确匹配，适用于 HTTP、HTTPS 和所有端口。子域名需单独填写，国际化域名请使用 ASCII/Punycode。开启且列表为空时拒绝所有网页；使用内置网页测试需列入 `127.0.0.1`。保存立即影响 HTTP、WS 任务和状态订阅，已接单的任务继续处理。桌面打印测试页始终可用。白名单基于浏览器发送的 Origin，不用于验证本机应用身份。浏览器和企业策略可能提示授权或阻止本地网络请求。业务网站应在目标浏览器验证连接，正式部署优先使用 HTTPS。
+
+![在网站访问中启用白名单并保存业务域名](docs/images/website-access.png)
 
 **提交与重试。** 首次提交前用 `createJobId()` 生成并保存任务号，连接中断时先查询同号回执。如果回执为 `failed`（提交前失败），可以用原任务号、原文档和相同参数重新提交。收到 `uncertain` 时应先核对系统队列及实际出纸，助手不会自动补打。单个网站同时最多有 8 个在途任务、32 MiB 正文和 6 条 WebSocket 连接。超过任务或请求限额时返回 429，队列持久化暂不可用时返回 503。稍后沿用原任务号查询或重试。
 
@@ -154,6 +156,7 @@ Wails 3.1 的 YAML 构建需要此开关，成功后可在构建日志的 Output
 <form id="print-form">
   <label>打印机 <select name="printer"></select></label>
   <button name="print" type="submit" disabled>打印测试页</button>
+  <button name="retry" type="button" disabled>按原任务号重试</button>
   <button name="lookup" type="button">查询回执</button>
   <output name="receipt" aria-live="polite"></output>
 </form>
@@ -172,6 +175,7 @@ React 页面导入 `import ReactPrint from "./beatsprinter/integration/ReactPrin
 
 ### 尺寸、清晰度与出纸
 
+- 准备文件支持单任务 128 MiB、运行中合计 384 MiB。超过额度时会返回提交前失败。助手重启后会回收专属目录中遗留的临时文件；正在被 Windows 驱动读取的页面会保留到释放后。
 - 模板宽高使用毫米。助手优先采用目标驱动报告的纸型尺寸，无法取得尺寸时采用本单模板尺寸。内容左上对齐并按原尺寸合成，超出当前页的部分裁切，较大的页面留白。换卷后由用户在驱动中选择实际纸型，由设备处理间隙。
 - macOS 将合成的 PDF 交给 CUPS。Windows 使用随助手分发的 PDFium 离线渲染器按设备分辨率准备页面，再交给 GDI 驱动，当前上限为 600 DPI 和每页 2400 万像素。可查看[渲染组件许可](frontend/print-licenses.txt)。Windows 的最终提交包含栅格化。优先使用定稿 PDF 或自包含 SVG，中文小字建议使用系统已有字体或嵌入字体的 PDF。
 - 同一来源用相同任务号和相同内容重试时复用回执。每个打印机队列按接单顺序提交，提交结果不确定时保留记录供人工核对。“已提交系统”表示系统队列已接单；实际张数、条码可读性和停在标签间隙的位置需用对应设备确认。
@@ -245,7 +249,9 @@ At startup, Beatsprinter checks the latest stable GitHub Release. Use **Settings
 
 In the sidebar, open **网页集成** (Web integration) and choose **下载示例** (Download example). Extract the ZIP to a directory on your website and serve index.html over HTTP(S). Use `bindPrinterSelect(client, select)` and call `refresh()` to show printer names with automatically updated online, offline or unknown hints. Call `dispose()` when unmounting.
 
-Integrate the [browser SDK](sdk/client.js) using the [working example](examples/demo.js). **Open access.** Any HTTP or HTTPS site that can reach the running assistant may enumerate printers and submit jobs without registering or pairing. A browser or enterprise policy may prompt for or block local network access. Use HTTPS for production sites and verify the connection in your target browsers.
+Integrate the [browser SDK](sdk/client.js) using the [working example](examples/demo.js). **Website access.** By default all reachable HTTP(S) sites can print. To restrict access, open **Settings → 网站访问 (Website access)**, enable the allowlist, enter one exact hostname or IP per line, then save. Hosts cover HTTP and HTTPS on all ports. List subdomains separately and use ASCII/Punycode for international domains. An enabled empty list blocks every website. Add `127.0.0.1` to allow the built-in browser demo. Changes apply immediately to HTTP, WebSocket requests and status subscriptions. Accepted jobs continue and desktop test printing remains available. This setting checks the browser Origin and does not authenticate local applications. A browser or enterprise policy may prompt for or block local network access. Use HTTPS for production sites and verify the connection in your target browsers.
+
+![Website access settings with a saved ERP domain](docs/images/website-access.png)
 
 **Submission and retries.** Generate and save a stable ID with `createJobId()` before submitting. On a lost reply, look up the ID. A `failed` receipt indicates a pre-submission failure and can be retried with the same ID, document and options. For `uncertain`, reconcile the OS queue and physical output first. The assistant never replays an uncertain job. Each origin may hold up to eight active jobs, 32 MiB of queued documents and six WebSocket connections. Task and request limits return 429. Temporary storage outages return 503. Keep the original ID when querying or retrying later.
 
@@ -260,12 +266,13 @@ Download the example from Settings. Keep the archive layout and copy it under yo
 | **Vue 3 · TypeScript** | Import the default export from `./beatsprinter/integration/VuePrint.vue` in `<script setup lang="ts">` and render `<VuePrint />`. The component uses mounted and unmounted hooks. | [Vue component](examples/integration/VuePrint.vue) |
 | **Plain JavaScript** | Serve the extracted `index.html` from your site. Its ES module lists printers, submits PDF or SVG and checks the last receipt. | [HTML](examples/index.html) · [JavaScript](examples/demo.js) |
 
-Use a select named `printer`, submit button named `print`, ordinary button named `lookup`, and output named `receipt` in the TypeScript form. To print your own content pass a Blob, dimensions in millimetres and the copy count to `client.print()`. Save the job ID before submitting and use `client.status(jobId)` to reconcile a missing receipt. Online, offline and unknown are informational only.
+Use a select named `printer`, submit button named `print`, ordinary buttons named `lookup` and `retry`, and output named `receipt` in the TypeScript form. To print your own content pass a Blob, dimensions in millimetres and the copy count to `client.print()`. Save the job ID before submitting and use `client.status(jobId)` to reconcile a missing receipt. Online, offline and unknown are informational only.
 
 ### Print behavior and verification
 
 - Supply content dimensions in millimetres. The assistant composes content at its original size, aligned to the top left of the driver-selected page. Smaller pages clip content and larger pages leave whitespace. If the driver cannot report physical dimensions, the job uses its template dimensions. After a roll change, select the installed stock in the driver. Gap sensing belongs to the device.
 - On macOS the composed PDF goes to CUPS. On Windows the bundled PDFium renderer prepares pages offline for GDI at device resolution, capped at 600 DPI and 24 megapixels per page. See the [renderer notices](frontend/print-licenses.txt). Prefer final-form PDF or self-contained SVG. For small multilingual text, use installed fonts or a PDF with embedded fonts.
+- Temporary spool files have a 128 MiB per-job and 384 MiB aggregate budget. Going over budget fails during preparation. On restart the assistant reclaims abandoned files in its own spool directory, preserving pages still in use by a Windows print process.
 - The same origin, job ID and payload return the same job receipt. Each printer has its own FIFO submission queue. An interrupted submission is recorded as uncertain and requires operator review. OS queue acceptance and physical output are separate events.
 - Run `go test ./...` for deduplication, origin isolation, recovery and rotated page geometry. Set `BEATSPRINTER_RENDER_TEST=1` to exercise the browser renderer offline. Installing Poppler's `pdftoppm` also enables a 20 mm ruler and clipping check. These tests use no physical printer. Verify sheet count, gap alignment and barcode readability on each supported hardware/driver combination.
 

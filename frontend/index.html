@@ -25,6 +25,7 @@
         <div class="nav-group" role="group" aria-labelledby="settings-nav">
           <h2 id="settings-nav">设置</h2>
           <button type="button" data-view="services" title="本地服务" aria-label="本地服务" aria-controls="pane-services"><svg class="icon" aria-hidden="true"><use href="./icons.svg#service"></use></svg><span>本地服务</span></button>
+          <button type="button" data-view="websites" title="网站访问" aria-label="网站访问" aria-controls="pane-websites"><svg class="icon" aria-hidden="true"><use href="./icons.svg#shield"></use></svg><span>网站访问</span></button>
           <button type="button" data-view="integration" title="网页集成" aria-label="网页集成" aria-controls="pane-integration"><svg class="icon" aria-hidden="true"><use href="./icons.svg#web"></use></svg><span>网页集成</span></button>
           <button type="button" data-view="dependencies" title="运行依赖" aria-label="运行依赖" aria-controls="pane-dependencies"><svg class="icon" aria-hidden="true"><use href="./icons.svg#layers"></use></svg><span>运行依赖</span></button>
           <button type="button" data-view="updates" title="软件更新" aria-label="软件更新" aria-controls="pane-updates"><svg class="icon" aria-hidden="true"><use href="./icons.svg#update"></use></svg><span>软件更新</span><small id="update-badge" hidden>有新版</small></button>
@@ -81,6 +82,20 @@
           <p id="queue-backup" role="status" hidden></p>
         </div>
       </section>
+      <section id="pane-websites" data-settings-pane="websites" aria-labelledby="websites-title" hidden>
+        <div class="section-heading"><h1 id="websites-title"><svg class="icon" aria-hidden="true"><use href="./icons.svg#shield"></use></svg>网站访问</h1></div>
+        <form id="website-form" class="panel settings-content">
+          <fieldset id="website-fields" disabled>
+            <label class="website-switch" for="website-enabled"><strong>启用网站白名单</strong><input id="website-enabled" type="checkbox" role="switch"></label>
+            <p>关闭时，所有能连接助手的网站都可以打印。开启后，只有名单内的网站可以查看打印机、提交任务和查询回执。</p>
+            <label for="website-domains">允许的域名</label>
+            <textarea id="website-domains" rows="5" spellcheck="false" autocapitalize="none" placeholder="erp.example.com&#10;srm.example.com" aria-describedby="domain-format"></textarea>
+            <p id="domain-format">每行一个完整域名或 IP，适用于该域名的所有端口。子域名单独添加。本机网页测试需添加 127.0.0.1。开启后留空将拒绝所有网页。</p>
+            <button class="primary" type="submit"><svg class="icon" aria-hidden="true"><use href="./icons.svg#shield"></use></svg>保存规则</button>
+          </fieldset>
+          <p id="website-result" role="status" aria-live="polite"></p>
+        </form>
+      </section>
       <section id="pane-integration" data-settings-pane="integration" aria-labelledby="integration-title" hidden>
         <div class="section-heading">
           <h1 id="integration-title"><svg class="icon" aria-hidden="true"><use href="./icons.svg#web"></use></svg>网页集成说明</h1>
@@ -88,7 +103,7 @@
         </div>
         <div class="panel settings-content">
           <ol class="integration-steps">
-            <li><strong>连接助手</strong>　让用户在安装了打印机驱动的电脑上打开 Beatsprinter。浏览器询问本地网络权限时选择允许。</li>
+            <li><strong>连接助手</strong>　让用户在安装了打印机驱动的电脑上打开 Beatsprinter。如果开启了网站白名单，请先在「网站访问」中添加业务域名。浏览器询问本地网络权限时选择允许。</li>
             <li><strong>选择打印机</strong>　解压示例并部署到网站目录，打开其中的 index.html 即可试用。接入自己的页面时，可以选用 TypeScript、React、Vue 或原生 JavaScript。SDK 默认通过 HTTP 打印并订阅 WS 状态。创建客户端时可用 transport 选择 http 或 ws；网页测试可直接切换。</li>
             <li><strong>提交和查询</strong>　使用所选打印机的 ID、文档和毫米尺寸提交，每次 1–100 份。保留任务号，结果不确定时先查询回执。</li>
           </ol>
