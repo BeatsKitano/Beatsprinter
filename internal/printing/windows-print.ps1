@@ -2,8 +2,28 @@
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
 Add-Type -AssemblyName System.Drawing
-if ($env:BP_OPERATION -eq 'list') {
-  ConvertTo-Json -Compress -InputObject @([Drawing.Printing.PrinterSettings]::InstalledPrinters)
+if ($env:BP_OPERATION -in @('list','status')) {
+  # 空闲是后台队列状态。某些驱动离线时也返回空闲，只有设备证据充分时显示在线。
+  $states = @{}
+  if ($env:BP_OPERATION -eq 'status') {
+    try {
+      $devices = @(Get-CimInstance Win32_Printer -OperationTimeoutSec 2 -ErrorAction Stop)
+      foreach ($device in $devices) {
+        $state = 'unknown'
+        if ($device.WorkOffline -or $device.PrinterStatus -eq 7 -or $device.ExtendedPrinterStatus -eq 7) { $state = 'offline' }
+        elseif ($device.PrinterStatus -eq 5 -or $device.ExtendedPrinterStatus -eq 5) { $state = 'online' } # 设备预热
+        elseif ($device.PNPDeviceID -like 'USBPRINT\*') {
+          $present = Get-PnpDevice -PresentOnly -InstanceId $device.PNPDeviceID -ErrorAction SilentlyContinue
+          if ($present -and $present.Status -eq 'OK') { $state = 'online' }
+        }
+        $states[$device.Name] = $state
+      }
+    } catch { } # 查询权限或驱动不支持时仍返回已安装的打印机。
+  }
+  $rows = @(foreach ($name in [Drawing.Printing.PrinterSettings]::InstalledPrinters) {
+    @{id=$name; name=$name; status=$states[$name]}
+  })
+  ConvertTo-Json -Compress -InputObject $rows
   return
 }
 $settings = New-Object Drawing.Printing.PrinterSettings

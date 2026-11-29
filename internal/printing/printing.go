@@ -31,9 +31,33 @@ type Options struct {
 	Type    string `json:"type"`
 }
 type Printer struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Status      string `json:"status,omitempty"`
+	StatusLabel string `json:"statusLabel,omitempty"`
 }
+
+// Printers 是提交路径使用的快速枚举，只读取配置好的打印机。
+func Printers(ctx context.Context) ([]Printer, error) { return printerList(ctx, false) }
+
+// PrinterStatuses 是独立的只读查询，只用于界面提示。驱动信息不足时保留未知。
+func PrinterStatuses(ctx context.Context) ([]Printer, error) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	list, err := printerList(ctx, true)
+	for i := range list {
+		switch list[i].Status {
+		case "online":
+			list[i].StatusLabel = "在线"
+		case "offline":
+			list[i].StatusLabel = "离线"
+		default:
+			list[i].Status, list[i].StatusLabel = "unknown", "未知"
+		}
+	}
+	return list, err
+}
+
 type media struct {
 	Size
 	keyword string

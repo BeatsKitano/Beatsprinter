@@ -97,7 +97,7 @@ p { font-size: 13px; color: var(--muted); margin: 5px 0; }
 .printer-row, .item { margin: 0 14px; border-bottom: 1px solid var(--separator); }
 .printer-row:last-child, .item:last-child { border-bottom: 0; }
 .printer-row {
-  display: grid; grid-template-columns: 2ch minmax(0,1fr) auto; gap: 10px; align-items: center;
+  display: grid; grid-template-columns: 2ch minmax(0,1fr) auto auto; gap: 10px; align-items: center;
   min-height: 32px; padding: 3px 0; font-size: 13px; overflow-wrap: anywhere;
 }
 .printer-number { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; text-align: right; }
@@ -225,3 +225,8 @@ time { font-variant-numeric: tabular-nums; }
   .printer-field { flex-wrap: wrap; justify-content: flex-end; padding-bottom: 8px; }
   .printer-field label { flex-basis: 100%; padding-bottom: 0; }
 }
+
+/* 状态同时使用文字和圆点，在暗色主题及不能区分颜色时仍然可读。 */
+.printer-state { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.printer-state::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 5px; background: var(--glyph); }
+.printer-state[data-state="online"]::before { background: var(--success); }

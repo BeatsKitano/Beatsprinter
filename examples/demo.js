@@ -29,10 +29,18 @@ async function refresh() {
   el("printer").replaceChildren();
   const client = await connection;
   const printers = await client.printers();
-  el("printer").replaceChildren(
-    ...printers.map((p) => new Option(p.name, p.id)),
-  );
+  const options = new Map(printers.map(p => [p.id, new Option(p.name + " · 未知", p.id)]));
+  el("printer").replaceChildren(...options.values());
   el("print").disabled = !printers.length;
+  // 仅替换选项文字，不设置 value、selected 或 disabled。旧请求也只持有旧节点。
+  if (printers.length) {
+    client.printerStatuses().then((statuses) => {
+      for (const p of statuses) {
+        const option = options.get(p.id);
+        if (option) option.text = p.name + " · " + (p.statusLabel || "未知");
+      }
+    }).catch(() => { /* 不影响选机、打印和查询回执。 */ });
+  }
   el("status").textContent = printers.length ? "已连接，找到 " + printers.length + " 台打印机。" : "未找到打印机，请在系统中添加打印机后刷新。";
 }
 function action(id, fn) {

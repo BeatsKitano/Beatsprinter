@@ -130,9 +130,10 @@ async function loadPrinters() {
   const list = el("printers");
   const notice = el("printer-notice");
   el("printer-count").textContent = "";
-  notice.textContent = "正在识别系统打印队列…";
+  notice.textContent = "正在查找打印机…";
   try {
     const printers = await Call.ByName("main.Desktop.Printers");
+    const indicators = new Map();
     const rows = printers.map(({ id, name }, index) => {
       const row = node("li", "", "printer-row");
       const button = node("button", "打印测试页");
@@ -145,7 +146,7 @@ async function loadPrinters() {
         button.disabled = true;
         try {
           const job = await Call.ByName("main.Desktop.PrintTestPage", id);
-          receipt.textContent = "测试页已加入 " + job.printer + " 队列。";
+          receipt.textContent = "已提交测试页至 " + job.printer + "。";
           await refresh();
         } catch (error) {
           receipt.textContent = String(error?.message || error);
@@ -153,11 +154,24 @@ async function loadPrinters() {
           button.disabled = false;
         }
       };
-      row.append(node("span", String(index + 1), "printer-number"), node("span", name), button);
+      const connection = node("span", "未知", "printer-state");
+      indicators.set(id, connection);
+      row.append(node("span", String(index + 1), "printer-number"), node("span", name), connection, button);
       return row;
     });
     list.replaceChildren(...rows);
-    el("printer-count").textContent = rows.length ? rows.length + " 个队列" : "";
+    el("printer-count").textContent = rows.length ? rows.length + " 台" : "";
+    // 只更新本次创建的文字节点；晚到的响应不能改变按钮、焦点或新列表。
+    if (rows.length) {
+      Call.ByName("main.Desktop.PrinterStatuses").then((statuses) => {
+        for (const printer of statuses) {
+          const indicator = indicators.get(printer.id);
+          if (!indicator) continue;
+          indicator.textContent = printer.statusLabel || "未知";
+          indicator.dataset.state = printer.status;
+        }
+      }).catch(() => { /* 状态获取失败，保留未知。 */ });
+    }
     notice.textContent = rows.length
       ? ""
       : "未发现打印机。请先在系统中添加打印机，然后刷新列表。";
@@ -206,7 +220,6 @@ settingsButton.onclick = async () => {
     el("settings-webview").textContent = info.webView;
     el("settings-components").textContent = info.components.join(" · ");
     el("settings-version").textContent = "Beatsprinter " + info.version + " · " + info.platform + " · API v" + info.protocol;
-    el("settings-notes").textContent = info.notes;
   } catch (error) {
     el("settings-error").textContent = String(error?.message || error);
   }
@@ -224,7 +237,7 @@ const updateResult = el("update-result");
 async function checkUpdate() {
   if (checkButton.disabled) return;
   checkButton.disabled = true;
-  updateResult.textContent = "正在检查 GitHub 正式版…";
+  updateResult.textContent = "正在检查更新…";
   try {
     const result = await Call.ByName("main.Desktop.CheckForUpdate");
     el("update-badge").hidden = !result.available;
@@ -234,7 +247,7 @@ async function checkUpdate() {
     } else if (result.current === result.latest) {
       updateResult.textContent = "已是最新正式版 " + result.current + "。";
     } else {
-      updateResult.textContent = "当前版本 " + result.current + " 高于 GitHub 正式版 " + result.latest + "。";
+      updateResult.textContent = "当前版本 " + result.current + " 高于当前发布版本 " + result.latest + "。";
     }
   } catch (error) {
     updateResult.textContent = String(error?.message || error);

@@ -26,6 +26,11 @@ export class Beatsprinter {
     return (await this.request("/printers")).printers;
   }
 
+  /** 可选的只读状态查询。设备或驱动信息不足时返回 unknown。 */
+  async printerStatuses() {
+    return (await this.request("/printers?status=1")).printers;
+  }
+
   /** jobId 由业务方在首次提交前生成并保存；传输失败后，应以同一个编号查询或重试。 */
   print({ jobId, printer, width, height, copies = 1, document }) {
     if (!(document instanceof Blob) || !jobId)

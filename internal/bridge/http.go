@@ -75,7 +75,12 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method == "GET" && r.URL.Path == "/v1/printers" {
 		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 		defer cancel()
-		printers, err := printing.Printers(ctx)
+		// 默认列表保持快速。只有展示状态的客户端才显式请求设备检测。
+		readPrinters := printing.Printers
+		if r.URL.Query().Get("status") == "1" {
+			readPrinters = printing.PrinterStatuses
+		}
+		printers, err := readPrinters(ctx)
 		if err != nil {
 			writeError(w, issue("printers-unavailable", "无法读取系统队列", 503))
 			return

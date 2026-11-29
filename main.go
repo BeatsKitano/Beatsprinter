@@ -104,6 +104,14 @@ func (d *Desktop) Printers() ([]printing.Printer, error) {
 	return printing.Printers(ctx)
 }
 
+// PrinterStatuses 只在列表显示后异步调用，不参与接单、渲染或提交。
+func (d *Desktop) PrinterStatuses() ([]printing.Printer, error) {
+	if err := d.ready(); err != nil {
+		return nil, err
+	}
+	return printing.PrinterStatuses(context.Background())
+}
+
 // PrintTestPage 在写入成功后唤醒调度器。返回的回执表示助手已经接单。
 func (d *Desktop) PrintTestPage(printer string) (bridge.Job, error) {
 	if err := d.ready(); err != nil {

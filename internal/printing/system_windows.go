@@ -33,20 +33,23 @@ func windowsCall(ctx context.Context, mode, printer, file string, copies int, fa
 	}
 	return strings.TrimSpace(string(out)), nil
 }
-func Printers(ctx context.Context) ([]Printer, error) {
-	out, err := windowsCall(ctx, "list", "", "", 0, Size{})
+func printerList(ctx context.Context, withStatus bool) ([]Printer, error) {
+	mode := "list"
+	if withStatus {
+		mode = "status"
+	}
+	out, err := windowsCall(ctx, mode, "", "", 0, Size{})
 	if err != nil {
+		if withStatus && ctx.Err() == nil {
+			return printerList(ctx, false)
+		}
 		return nil, err
 	}
-	var names []string
-	if err = json.Unmarshal([]byte(out), &names); err != nil {
+	var list []Printer
+	if err := json.Unmarshal([]byte(out), &list); err != nil {
 		return nil, err
 	}
-	result := []Printer{}
-	for _, name := range names {
-		result = append(result, Printer{name, name})
-	}
-	return result, nil
+	return list, nil
 }
 func selectedMedia(ctx context.Context, name string) media {
 	out, err := windowsCall(ctx, "media", name, "", 0, Size{})

@@ -24,14 +24,29 @@ func cups(ctx context.Context, tool string, args ...string) (string, error) {
 }
 
 // 只有系统已经安装的目标队列可被网页选择。队列名称作为独立参数传给 CUPS。
-func Printers(ctx context.Context) ([]Printer, error) {
-	out, err := cups(ctx, "lpstat", "-e")
+func printerList(ctx context.Context, withStatus bool) ([]Printer, error) {
+	args := []string{"-e"}
+	if withStatus {
+		args = []string{"-l", "-e"}
+	}
+	out, err := cups(ctx, "lpstat", args...)
 	if err != nil {
 		return nil, err
 	}
 	list := []Printer{}
-	for _, name := range strings.Fields(out) {
-		list = append(list, Printer{name, name})
+	devices := make(map[string]string)
+	for _, line := range strings.Split(out, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) == 0 {
+			continue
+		}
+		list = append(list, Printer{ID: fields[0], Name: fields[0]})
+		if len(fields) >= 4 {
+			devices[fields[0]] = fields[3]
+		}
+	}
+	if withStatus {
+		cupsConnectionStatus(ctx, list, devices)
 	}
 	return list, nil
 }

@@ -4,7 +4,7 @@ project:
   name: Beatsprinter
   product_name: Beatsprinter
   identifier: io.github.beatskitano.beatsprinter
-  version: 0.1.10
+  version: 0.1.11
   icon: build/appicon.png
 frontend:
   disabled: true

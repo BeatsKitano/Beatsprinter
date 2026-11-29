@@ -11,17 +11,13 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-// 包版本和发布说明来自同一份随程序编译的项目文件，离线也能查看。
+// 版本号在构建时嵌入，离线也能查看。
 //
 //go:embed wails.yaml
 var manifest []byte
 
-//go:embed CHANGELOG.md
-var changelog string
-
 type SettingsInfo struct {
 	Version    string   `json:"version"`
-	Notes      string   `json:"notes"`
 	Platform   string   `json:"platform"`
 	Protocol   int      `json:"protocol"`
 	APIBase    string   `json:"apiBase"`
@@ -55,12 +51,6 @@ func (d *Desktop) Settings() (SettingsInfo, error) {
 		APIOnline: d.server != nil, APIError: d.startupError,
 		DemoURL: d.demoURL, DemoError: d.demoError,
 		Components: []string{"Go " + strings.TrimPrefix(runtime.Version(), "go")},
-	}
-	// Git 在 Windows 工作区可能检出 CRLF；解析 Markdown 标题前统一行尾。
-	normalized := strings.ReplaceAll(changelog, "\r\n", "\n")
-	if _, notes, ok := strings.Cut(normalized, "\n## "+s.Version+"\n"); ok {
-		notes, _, _ = strings.Cut(notes, "\n## ")
-		s.Notes = strings.TrimSpace(notes)
 	}
 	if runtime.GOOS == "windows" {
 		s.Backend = "Windows 打印后台处理程序、系统驱动、Windows PowerShell 和 WinRT PDF"
