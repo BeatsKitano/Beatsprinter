@@ -85,8 +85,8 @@ func (w *Worker) Err() error {
 // 最后一次落盘的 preparing/submitting 状态足以让下一次启动安全恢复。
 func (w *Worker) retryStorage(ctx context.Context, operation string, action func() error) error {
 	err := action()
-	if err == nil {
-		return nil
+	if err == nil || errors.Is(err, errStaleJob) {
+		return err
 	}
 	fault := fmt.Errorf("%s：%w", operation, err)
 	log.Print(fault)
@@ -104,8 +104,10 @@ func (w *Worker) retryStorage(ctx context.Context, operation string, action func
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-time.After(delay):
-			if err := action(); err == nil {
-				return nil
+			// 等待存储恢复期间也可能清空队列。旧快照应正常退出，不能一直
+			// 重试并暂停其他打印机，也不能将缺失的任务再次写回数据库。
+			if err := action(); err == nil || errors.Is(err, errStaleJob) {
+				return err
 			}
 		}
 	}

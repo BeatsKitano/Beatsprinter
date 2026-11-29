@@ -91,7 +91,11 @@ func cupsMediaOption(stock media) string {
 }
 
 func spool(ctx context.Context, opt Options, file string, stock media) (string, error) {
-	return cups(ctx, "lp", "-d", opt.Printer, "-n", strconv.Itoa(opt.Copies), "-o", cupsMediaOption(stock), "-o", "print-scaling=none", "-o", "position=top-left", file)
+	args := []string{"-d", opt.Printer, "-n", strconv.Itoa(opt.Copies), "-o", cupsMediaOption(stock), "-o", "print-scaling=none", "-o", "position=top-left"}
+	if opt.SpoolTitle != "" {
+		args = append(args, "-t", opt.SpoolTitle)
+	}
+	return cups(ctx, "lp", append(args, file)...)
 }
 
 // 先读取选中选项的精确物理宽高，再解析有单位的尺寸；禁止把无单位 4x6 当毫米。

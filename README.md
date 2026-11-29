@@ -116,6 +116,10 @@ Wails 3.1 的 YAML 构建需要此开关，成功后可在构建日志的 Output
 
 ### 在助手中识别打印机和试打
 
+**手动清空任务。** 在桌面「打印机」页点「清空任务」，核对范围后点「确认清空」。该操作涵盖所有打印机，会取消助手中尚未提交的任务、移除历史记录，并请求系统取消仍在队列中、归属可验证的助手作业。打开确认窗口后新收到的任务会保留。已经送进打印机的纸张可能继续出纸。旧版作业缺少可核实标识时，可点「查看系统队列」手动处理。只在桌面提供此操作。
+
+![在打印机页预览清理范围并确认清空](docs/images/clear-tasks.png)
+
 在侧栏选择「打印机」，勾选一台或多台设备，再点右上角的「打印测试页」。每台选中设备各收到一份四语 PDF，含中文、英文、日文、法文的 5、7.5、10.5 pt 字样及 20 mm 标尺。样张内容尺寸为 60 × 40 mm，输出纸型由驱动决定。安装或更换打印机后可刷新列表。
 
 列表可见时，连接提示在每次查询结束 5 秒后刷新。USB 设备可按身份核对，驱动信息不足时显示「未知」。在线、离线和未知均可勾选。接收新任务时，对应打印机行短暂亮起，窗口和托盘也会显示蓝点。
@@ -235,6 +239,10 @@ Closing the window keeps the assistant running and processing print jobs. On mac
 Choose **打印机** (Printers) in the sidebar, select one or more devices and click **打印测试页** (Print test page) in the toolbar. Each selected device receives one PDF with Chinese, English, Japanese and French samples at 5, 7.5 and 10.5 pt and a 20 mm ruler. The test artwork is 60 × 40 mm and uses the driver-selected stock. Refresh the list after adding or changing printers.
 
 Connection hints refresh five seconds after each check while the list is visible. A USB identity can confirm attachment. Where the driver provides insufficient evidence, the state is unknown. Printers in any state can be selected. When the assistant accepts a job, the corresponding printer row briefly lights up and the window and tray show a blue activity dot.
+
+**Clear print tasks manually.** In the desktop Printers view, choose **清空任务** (Clear tasks), review the scope, then confirm. This covers all printers. It cancels pending assistant work, clears local history and asks the OS to cancel outstanding jobs that the assistant can identify as its own. Jobs accepted after the confirmation window opened are preserved. Pages already in the printer may still print. Use **查看系统队列** (View system queues) for older jobs whose ownership cannot be verified. This operation is available only in the desktop app.
+
+![Desktop confirmation showing which print tasks will be cleared](docs/images/clear-tasks.png)
 
 Click the **最近任务** (Latest job) time to see up to ten of that printer’s most recently accepted jobs. Expand a record for its origin, ID and receipt. The assistant retains up to 100 jobs across all printers, preserving active work and evicting the oldest terminal receipts first. Within the 30-day deduplication window, retrying an evicted job returns HTTP 410.
 

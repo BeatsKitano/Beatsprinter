@@ -58,7 +58,7 @@ if ($env:BP_TEMPLATE_WIDTH -and $env:BP_TEMPLATE_HEIGHT) {
   $doc.DefaultPageSettings.Landscape = $false
   $doc.DefaultPageSettings.PaperSize = [Drawing.Printing.PaperSize]::new('Beatsprinter',[int]$env:BP_TEMPLATE_WIDTH,[int]$env:BP_TEMPLATE_HEIGHT)
 }
-$doc.DocumentName = 'Beatsprinter'
+$doc.DocumentName = if ($env:BP_SPOOL_TITLE) { $env:BP_SPOOL_TITLE } else { 'Beatsprinter' }
 $doc.PrintController = New-Object Drawing.Printing.StandardPrintController
 $script:pageIndex = 0
 $total = $layout.pages * [int]$env:BP_COPIES

@@ -37,6 +37,7 @@ const (
 const desktopOrigin = "本机测试页"
 
 var errMissingDocument = errors.New("任务正文缺失")
+var errStaleJob = errors.New("任务已清理或已重新接单")
 
 var jobs = []byte("jobs")
 var bodies = []byte("documents")
@@ -71,6 +72,7 @@ type record struct {
 }
 type Store struct {
 	db        *bolt.DB
+	instance  string // 与数据库序号一起持久化，重建队列时重新生成。
 	arrivalMu sync.Mutex
 	arrivals  chan []string
 }
@@ -127,11 +129,16 @@ func Open(path string) (*Store, error) {
 	}
 	s := &Store{db: db, arrivals: make(chan []string, 1)}
 	err = db.Update(func(tx *bolt.Tx) error {
-		for _, bucket := range [][]byte{jobs, bodies, dedupKeys} {
+		for _, bucket := range [][]byte{jobs, bodies, dedupKeys, legacyReceipts} {
 			if _, e := tx.CreateBucketIfNotExists(bucket); e != nil {
 				return e
 			}
 		}
+		instance, err := queueIdentity(tx)
+		if err != nil {
+			return err
+		}
+		s.instance = instance
 		list, err := records(tx)
 		if err != nil {
 			return err
@@ -139,10 +146,16 @@ func Open(path string) (*Store, error) {
 		for i := range list {
 			r := &list[i]
 			switch r.State {
+			case queued:
+				if r.Options.SpoolTitle != "" {
+					continue
+				}
 			case preparing:
 				r.State = queued // 没有调用系统打印，恢复后可安全继续。
+				r.Updated = time.Now()
 			case submitting:
 				r.State = uncertain
+				r.Updated = time.Now()
 				r.Detail = "助手在系统提交期间退出，请核对出纸"
 				r.Code = "interrupted"
 				if err := tx.Bucket(bodies).Delete(key(r.Origin, r.ID)); err != nil {
@@ -151,7 +164,11 @@ func Open(path string) (*Store, error) {
 			default:
 				continue
 			}
-			r.Updated = time.Now()
+			// 升级前排队或正在准备的任务尚未送入系统，可以安全补写标题。
+			// 已经尝试提交的旧任务保留原回执，避免把新标题认作旧作业的凭证。
+			if r.State == queued {
+				r.Options.SpoolTitle = printing.SpoolTitle(instance, r.Seq)
+			}
 			if err := put(tx.Bucket(jobs), key(r.Origin, r.ID), r); err != nil {
 				return err
 			}
@@ -253,17 +270,7 @@ func trimHistory(tx *bolt.Tx, list []record, capacity int, now time.Time) error 
 		default:
 			continue
 		}
-		until := r.Updated.Add(dedupTTL)
-		if until.After(now) {
-			if err := put(keys, evictedKey(r.Origin, r.ID), dedupEntry{r.Digest, until.Unix()}); err != nil {
-				return err
-			}
-		}
-		k := key(r.Origin, r.ID)
-		if err := tx.Bucket(bodies).Delete(k); err != nil {
-			return err
-		}
-		if err := tx.Bucket(jobs).Delete(k); err != nil {
+		if err := removeJob(tx, r, now, r.Updated.Add(dedupTTL)); err != nil {
 			return err
 		}
 		excess--
@@ -274,9 +281,28 @@ func trimHistory(tx *bolt.Tx, list []record, capacity int, now time.Time) error 
 	return nil
 }
 
+// 正文、可见回执和去重保护必须原子更新。自动淘汰从任务结束计时，
+// 用户显式清空从操作时刻计时，防止清空之后网页重发旧编号再次出纸。
+func removeJob(tx *bolt.Tx, r record, now, protectedUntil time.Time) error {
+	if protectedUntil.After(now) {
+		if err := put(tx.Bucket(dedupKeys), evictedKey(r.Origin, r.ID), dedupEntry{r.Digest, protectedUntil.Unix()}); err != nil {
+			return err
+		}
+	}
+	if err := saveLegacyReceipt(tx, r); err != nil {
+		return err
+	}
+	k := key(r.Origin, r.ID)
+	if err := tx.Bucket(bodies).Delete(k); err != nil {
+		return err
+	}
+	return tx.Bucket(jobs).Delete(k)
+}
+
 // 任务号与站点组成唯一键。检查预算、去重和持久写入同一事务，让并发重试只占一单。
 func (s *Store) enqueue(origin, id string, opt printing.Options, data []byte) (Job, error) {
 	var r record
+	opt.SpoolTitle = "" // 系统标题只从本机的持久序号生成，不参与调用方内容指纹。
 	opts, _ := json.Marshal(opt)
 	h := sha256.New()
 	h.Write(opts)
@@ -337,6 +363,7 @@ func (s *Store) enqueue(origin, id string, opt printing.Options, data []byte) (J
 		if err != nil {
 			return err
 		}
+		opt.SpoolTitle = printing.SpoolTitle(s.instance, seq)
 		r = record{Job: Job{ID: id, Origin: origin, Printer: opt.Printer, State: queued, Created: created, Updated: now, AcceptedAt: acceptedAt}, Options: opt, Digest: sum, Seq: seq, Length: len(data)}
 		if err := tx.Bucket(bodies).Put(k, data); err != nil {
 			return err
@@ -376,6 +403,19 @@ func (s *Store) transition(r *record, state, code, detail string) error {
 	next.Updated = time.Now()
 	err := s.db.Update(func(tx *bolt.Tx) error {
 		k := key(r.Origin, r.ID)
+		// 领取和提交都必须核对磁盘上的同一代任务。清空与状态切换共用写事务，
+		// 所以正在合成的旧快照既不能重建正文，也不能越过 submitting 边界。
+		v := tx.Bucket(jobs).Get(k)
+		if v == nil {
+			return errStaleJob
+		}
+		var current record
+		if err := json.Unmarshal(v, &current); err != nil {
+			return err
+		}
+		if current.Seq != r.Seq || current.State != r.State {
+			return errStaleJob
+		}
 		if state == failed || state == submitted || state == uncertain {
 			if err := tx.Bucket(bodies).Delete(k); err != nil {
 				return err

@@ -24,6 +24,9 @@ import (
 var files embed.FS
 
 type Desktop struct {
+	clearMu      sync.Mutex
+	clearContext context.Context
+	stopClear    context.CancelFunc
 	api          *bridge.API
 	store        *bridge.Store
 	worker       *bridge.Worker
@@ -70,6 +73,7 @@ func (d *Desktop) open() error {
 		l.Close()
 		return fmt.Errorf("无法打开打印临时目录：%w", err)
 	}
+	d.clearContext, d.stopClear = context.WithCancel(context.Background())
 	d.worker = bridge.NewWorker(d.store, d.renderer.Prepare)
 	d.api = bridge.NewAPI(d.store, d.worker, bridge.Address)
 	d.api.LoadWebsiteRules(filepath.Join(dir, "website-rules.json"))
@@ -88,6 +92,10 @@ func (d *Desktop) shutdown() {
 		d.demoServer.Close()
 	}
 	if d.server != nil {
+		// 结束跨系统清理后才关闭数据库，防止回执写入与关库交错。
+		d.stopClear()
+		d.clearMu.Lock()
+		defer d.clearMu.Unlock()
 		d.server.Close()
 		d.api.CloseSockets()
 		d.worker.Close()

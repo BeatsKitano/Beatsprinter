@@ -75,6 +75,15 @@ func TestDesktopPrinterWorkspace(t *testing.T) {
 			t.Fatal(err)
 		}
 		expect("!document.querySelector('#history-dialog').open")
+		click("#clear-tasks")
+		expect("document.querySelector('#clear-dialog').open && document.activeElement.id === 'clear-dismiss'")
+		click("#clear-dismiss")
+		expect("!document.querySelector('#clear-dialog').open && !document.querySelector('#printers .history-link').textContent.includes('暂无记录')")
+		click("#clear-tasks")
+		expect("document.querySelector('#clear-dialog').open && !document.querySelector('#clear-confirm').disabled")
+		click("#clear-confirm")
+		expect("!document.querySelector('#clear-dialog').open && document.querySelector('#clear-result').textContent.includes('移除 13 条记录') && [...document.querySelectorAll('.history-link')].every(b => b.textContent === '暂无记录')")
+
 		for _, name := range []string{"services", "websites", "integration", "dependencies", "updates"} {
 			click("[data-view=" + name + "]")
 			expect("Array.from(document.querySelectorAll('[data-settings-pane]')).filter(p => p.getClientRects().length).map(p => p.dataset.settingsPane).join(',') === '" + name + "'")

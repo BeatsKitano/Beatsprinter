@@ -24,9 +24,11 @@ func (s Size) Valid() bool {
 
 type Options struct {
 	Size
-	Printer string `json:"printer"`
-	Copies  int    `json:"copies"`
-	Type    string `json:"type"`
+	// SpoolTitle 由本机队列在接单时分配。网页不能指定，空值兼容旧记录及原幂等摘要。
+	SpoolTitle string `json:"spoolTitle,omitempty"`
+	Printer    string `json:"printer"`
+	Copies     int    `json:"copies"`
+	Type       string `json:"type"`
 }
 type Printer struct {
 	ID          string `json:"id"`

@@ -1,4 +1,5 @@
 import { Call, Events } from "/wails/runtime.js";
+import { setupClearTasks } from "./clear-tasks.js";
 import { setupPrinterTable } from "./printer-table.js";
 const el = (id) => document.getElementById(id);
 // 版本来自本机安装包，联网检查更新失败时也能显示。
@@ -15,7 +16,9 @@ function reportError(error) {
   el("error").hidden = false;
   el("error").textContent = String(error?.message || error);
 }
-const printers = setupPrinterTable((method, ...args) => Call.ByName("main.Desktop." + method, ...args), refresh);
+const callDesktop = (method, ...args) => Call.ByName("main.Desktop." + method, ...args);
+const printers = setupPrinterTable(callDesktop, refresh);
+setupClearTasks(callDesktop, refresh);
 
 // 串行读取状态。一次读取期间如有新接单，再取一次，避免旧回执覆盖新记录。
 let reading = false;

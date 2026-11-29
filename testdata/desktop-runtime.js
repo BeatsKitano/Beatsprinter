@@ -26,6 +26,10 @@ export const Call = {
     switch (name) {
       case "main.Desktop.Printers":
       case "main.Desktop.PrinterStatuses": return devices;
+      case "main.Desktop.PreviewClearJobs": return {through:"preview-1",pending:0,history:jobs.length,submitting:0};
+      case "main.Desktop.ClearJobs":
+        if (arg !== "preview-1") throw Error("清空操作缺少预览令牌");
+        return {local:{pending:0,history:jobs.splice(0).length,submitting:0},system:{canceled:2,problems:[]}};
       case "main.Desktop.State": return { jobs, address: "127.0.0.1:17861" };
       case "main.Desktop.PrintTestPage":
         window.desktopFixture.submissions.push(arg);
@@ -33,12 +37,12 @@ export const Call = {
       case "main.Desktop.SaveWebsiteRules": websiteRules = {enabled:arg.enabled, domains:arg.domains.filter(Boolean)}; return websiteRules;
       case "main.Desktop.Settings":
         return {
-          websiteRules, version: "0.1.19", platform: "darwin / arm64", protocol: 1,
+          websiteRules, version: "0.1.20", platform: "darwin / arm64", protocol: 1,
           apiOnline: true, apiBase: "http://127.0.0.1:17861/v1", webSocketURL: "ws://127.0.0.1:17861/v1/ws",
           demoURL: "http://127.0.0.1:17862", queuePath: "~/Library/Application Support/Beatsprinter/queue.db",
           backend: "CUPS", webView: "系统 WebKit", components: ["Go 1.27.4", "Wails 3.1.0"],
         };
-      case "main.Desktop.CheckForUpdate": return { current: "0.1.19", latest: "0.1.19" };
+      case "main.Desktop.CheckForUpdate": return { current: "0.1.20", latest: "0.1.20" };
       default: throw Error("测试未定义此桌面调用：" + name);
     }
   },

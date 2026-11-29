@@ -168,13 +168,13 @@ td.selection { padding-left: 13px; text-align: center; }
 #error, #settings-error, #integration-error { color: var(--danger); }
 
 /* 历史记录使用原生 dialog，关闭后焦点返回原打印机。列表在弹窗内独立滚动。 */
-#history-dialog {
+#history-dialog, #clear-dialog {
   width: min(490px, calc(100vw - 24px)); max-height: min(560px, calc(100vh - 40px)); padding: 0;
   border: 1px solid var(--line); border-radius: 15px; background: var(--surface);
   color: var(--text); box-shadow: 0 18px 60px rgb(0 0 0 / 26%);
 }
 #history-dialog[open] { display: flex; flex-direction: column; }
-#history-dialog::backdrop { background: rgb(12 14 20 / 28%); }
+#history-dialog::backdrop, #clear-dialog::backdrop { background: rgb(12 14 20 / 28%); }
 .dialog-heading { display: flex; justify-content: space-between; align-items: start; gap: 10px; padding: 17px 18px 12px; border-bottom: 1px solid var(--separator); }
 #history-printer { margin-top: 5px; overflow-wrap: anywhere; font-size: 12px; color: var(--secondary); }
 #history-close { min-height: 26px; width: 26px; padding: 0; border-radius: 50%; background: var(--subtle); box-shadow: none; }
@@ -238,7 +238,7 @@ summary { cursor: pointer; }
   .workspace main { padding: 18px 14px; }
   .history-col { width: 105px; }
   .status-col { width: 61px; }
-  #refresh-printers span { display: none; }
+  #refresh-printers span, #clear-tasks span { display: none; }
 }
 @media (max-width: 610px) {
   .desktop { grid-template-columns: minmax(0,1fr); align-content: start; }
@@ -280,3 +280,12 @@ summary { cursor: pointer; }
 #website-domains:focus-visible { outline: 2px solid var(--interactive); }
 #website-fields button { justify-self: end; }
 #website-result:not(:empty) { margin-top: 9px; }
+
+/* 默认焦点放在返回按钮，显式确认后才会向助手和系统队列发送取消请求。 */
+#clear-dialog { padding: 18px; overflow: auto; }
+#clear-dialog p { color: var(--secondary); margin-top: 10px; }
+.clear-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: end; margin-top: 18px; }
+#system-printers { margin-right: auto; }
+#clear-confirm { color: white; background: var(--danger); border-color: transparent; }
+#clear-result { white-space: pre-line; overflow-wrap: anywhere; margin-top: 9px; color: var(--secondary); }
+#clear-dialog #clear-error { color: var(--danger); }
