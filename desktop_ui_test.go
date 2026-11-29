@@ -71,10 +71,19 @@ func TestDesktopPrinterWorkspace(t *testing.T) {
 		click("#printers tr:first-child .history-link")
 		expect("document.querySelector('#history-dialog').open && document.querySelectorAll('#jobs details').length === 10")
 		expect("['office-job-01','office-job-10'].every(id => document.querySelector('#jobs').textContent.includes(id)) && !['other-printer','office-job-11'].some(id => document.querySelector('#jobs').textContent.includes(id))")
+		expect("document.activeElement.id === 'history-close' && document.querySelector('#history-count').textContent.includes('10')")
+		click("#jobs details:first-child summary")
+		expect("document.querySelector('#jobs details').open && document.querySelector('#jobs .job-id').getClientRects().length > 0")
 		if _, err := chromedp.Run(ctx, chromedp.KeyEvent(kb.Escape)); err != nil {
 			t.Fatal(err)
 		}
-		expect("!document.querySelector('#history-dialog').open")
+		expect("!document.querySelector('#history-dialog').open && document.activeElement === document.querySelector('#printers .history-link')")
+		click("#printers tr:nth-child(3) .history-link")
+		expect("document.querySelector('#history-dialog').open && !document.querySelector('#history-empty').hidden && !document.querySelector('#jobs details')")
+		if _, err := chromedp.Run(ctx, chromedp.MouseClickXY(2, 2)); err != nil {
+			t.Fatal(err)
+		}
+		expect("!document.querySelector('#history-dialog').open && document.activeElement === document.querySelector('#printers tr:nth-child(3) .history-link')")
 		click("#clear-tasks")
 		expect("document.querySelector('#clear-dialog').open && document.activeElement.id === 'clear-dismiss'")
 		click("#clear-dismiss")
@@ -88,6 +97,15 @@ func TestDesktopPrinterWorkspace(t *testing.T) {
 			click("[data-view=" + name + "]")
 			expect("Array.from(document.querySelectorAll('[data-settings-pane]')).filter(p => p.getClientRects().length).map(p => p.dataset.settingsPane).join(',') === '" + name + "'")
 		}
+		// 日常打印和下载接入包均应在测试服务停止时可用。
+		click("[data-view=integration]")
+		click("#integration-download")
+		click("[data-view=services]")
+		expect("document.querySelector('#settings-memory').textContent === '当前 72.0 MiB　峰值 98.0 MiB' && document.querySelector('#settings-demo').textContent === '未运行' && !document.querySelector('#open-demo').disabled")
+		click("#open-demo")
+		expect("document.querySelector('#settings-demo').textContent.includes(':17862') && !document.querySelector('#stop-demo').hidden")
+		click("#stop-demo")
+		expect("document.querySelector('#settings-demo').textContent === '未运行' && document.querySelector('#settings-api').textContent.includes('运行中')")
 		click("[data-view=websites]")
 		expect("!document.querySelector('#website-fields').disabled")
 		click("#website-enabled")

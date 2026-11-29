@@ -34,9 +34,11 @@ type Desktop struct {
 	server       *http.Server
 	startupError string
 	recovery     queueRecovery
+	demoMu       sync.Mutex
 	demoServer   *http.Server
-	demoURL      string
-	demoError    string
+	demoListener net.Listener
+	demoError    error
+	exiting      bool
 }
 type Console struct {
 	Address    string       `json:"address"`
@@ -78,8 +80,6 @@ func (d *Desktop) open() error {
 	d.api = bridge.NewAPI(d.store, d.worker, bridge.Address)
 	d.api.LoadWebsiteRules(filepath.Join(dir, "website-rules.json"))
 	d.server = bridge.Serve(l, d.api)
-	// 示例站点使用独立来源，浏览器和业务网站走相同的跨域 SDK 流程。
-	d.startDemo()
 	return nil
 }
 func (d *Desktop) startup() {
@@ -88,9 +88,10 @@ func (d *Desktop) startup() {
 	}
 }
 func (d *Desktop) shutdown() {
-	if d.demoServer != nil {
-		d.demoServer.Close()
-	}
+	d.demoMu.Lock()
+	d.exiting = true
+	_ = d.stopDemoLocked()
+	d.demoMu.Unlock()
 	if d.server != nil {
 		// 结束跨系统清理后才关闭数据库，防止回执写入与关库交错。
 		d.stopClear()

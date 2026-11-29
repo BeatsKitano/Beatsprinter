@@ -4,13 +4,16 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -44,9 +47,143 @@ func TestSettingsAndDemoResources(t *testing.T) {
 	}
 }
 
+// 模拟浏览器打开动作，仍实际监听、请求并重绑 TCP 端口。
+func TestWebDemoLifecycle(t *testing.T) {
+	d := &Desktop{store: &bridge.Store{}}
+	t.Cleanup(func() { _ = d.StopWebDemo() })
+	settings := func() SettingsInfo {
+		t.Helper()
+		s, err := d.Settings()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	if s := settings(); s.DemoURL != "" || s.DemoError != "" {
+		t.Fatalf("首次读取设置启动了示例：%+v", s)
+	}
+	starts := 0
+	listen := func() (net.Listener, error) {
+		starts++
+		return net.Listen("tcp4", "127.0.0.1:0")
+	}
+	const clicks = 8
+	opened := make(chan string, clicks)
+	var group sync.WaitGroup
+	for range clicks {
+		group.Go(func() {
+			if err := d.openWebDemo(listen, func(url string) error { opened <- url; return nil }); err != nil {
+				t.Error(err)
+			}
+			if _, err := d.Settings(); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	group.Wait()
+	close(opened)
+	url := settings().DemoURL
+	if starts != 1 || url == "" || len(opened) != clicks {
+		t.Fatalf("并发打开次数 %d，地址 %q，浏览器调用 %d", starts, url, len(opened))
+	}
+	for got := range opened {
+		if got != url {
+			t.Fatalf("设置显示 %s，浏览器收到 %s", url, got)
+		}
+	}
+	resp, err := http.Get(url + "connection.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("网页测试服务返回 %s", resp.Status)
+	}
+	for range 2 {
+		if err := d.StopWebDemo(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if s := settings(); s.DemoURL != "" || s.DemoError != "" {
+		t.Fatalf("停止后仍显示示例运行中：%+v", s)
+	}
+	address := strings.TrimSuffix(strings.TrimPrefix(url, "http://"), "/")
+	// 新启动的 Serve 协程可能还没运行就收到停止指令。每次均须立即重绑成功。
+	for range 20 {
+		if err := d.openWebDemo(func() (net.Listener, error) {
+			return net.Listen("tcp4", address)
+		}, func(string) error { return nil }); err != nil {
+			t.Fatal(err)
+		}
+		if err := d.StopWebDemo(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := d.openWebDemo(func() (net.Listener, error) {
+		return net.Listen("tcp4", address)
+	}, func(string) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	d.shutdown()
+	if err := d.openWebDemo(listen, func(string) error { return nil }); err == nil {
+		t.Fatal("退出后仍允许启动示例")
+	}
+	l, err := net.Listen("tcp4", address)
+	if err != nil {
+		t.Fatal("退出后端口未释放：", err)
+	}
+	l.Close()
+}
+
+// 已有开发服务器占用首选端口时，浏览器只能打开助手另行绑定的回环地址。
+func TestWebDemoOccupiedPort(t *testing.T) {
+	occupied, err := net.Listen("tcp4", demoAddress)
+	if err == nil {
+		defer occupied.Close()
+	}
+	listener, err := listenDemo()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	addr := listener.Addr().(*net.TCPAddr)
+	if !addr.IP.IsLoopback() || addr.String() == demoAddress {
+		t.Fatalf("备用地址异常：%s", addr)
+	}
+}
+
+func TestWebDemoRetry(t *testing.T) {
+	d := &Desktop{store: &bridge.Store{}}
+	t.Cleanup(func() { _ = d.StopWebDemo() })
+	failed := errors.New("模拟失败")
+	open := func(string) error { return nil }
+	listen := func() (net.Listener, error) { return net.Listen("tcp4", "127.0.0.1:0") }
+	checkFailure := func(err error) {
+		t.Helper()
+		if !errors.Is(err, failed) {
+			t.Fatalf("启动失败未返回原因：%v", err)
+		}
+		if s, err := d.Settings(); err != nil || s.DemoURL != "" || !strings.Contains(s.DemoError, failed.Error()) {
+			t.Fatalf("启动失败后的状态错误：%+v, %v", s, err)
+		}
+	}
+	checkFailure(d.openWebDemo(func() (net.Listener, error) { return nil, failed }, open))
+	checkFailure(d.openWebDemo(listen, func(string) error { return failed }))
+	if err := d.openWebDemo(listen, open); err != nil {
+		t.Fatal(err)
+	}
+	if s, err := d.Settings(); err != nil || s.DemoURL == "" || s.DemoError != "" {
+		t.Fatalf("重试后未恢复：%+v, %v", s, err)
+	}
+}
+
 // 下载的目录可独立部署。逐个比对资源，防止示例遗漏选择器模块或带入桌面私有文件。
 func TestIntegrationArchive(t *testing.T) {
-	data, err := integrationArchive(bridge.Address)
+	path := filepath.Join(t.TempDir(), "Beatsprinter-web.zip")
+	if err := saveIntegrationKit(path); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}

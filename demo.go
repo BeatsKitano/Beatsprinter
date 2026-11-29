@@ -5,9 +5,12 @@ import (
 	"bytes"
 	"embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
 
 	"github.com/BeatsKitano/Beatsprinter/internal/bridge"
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -102,37 +105,106 @@ func demoHandler(host, apiAddress string) http.Handler {
 }
 
 // 开发者可能已经运行了独立示例。此时由系统分配一个空闲回环端口，由设置页显示实际地址。
-func (d *Desktop) startDemo() {
+func listenDemo() (net.Listener, error) {
 	listener, err := net.Listen("tcp4", demoAddress)
 	if err != nil {
-		listener, err = net.Listen("tcp4", "127.0.0.1:0")
+		return net.Listen("tcp4", "127.0.0.1:0")
 	}
-	if err != nil {
-		d.demoError = err.Error()
-		return
-	}
-	host := listener.Addr().String()
-	d.demoURL = "http://" + host + "/"
-	d.demoServer = bridge.Serve(listener, demoHandler(host, bridge.Address))
+	return listener, nil
 }
 
-// 网页地址取自本进程成功绑定的监听器，桌面调用方无需传入任意外部 URL。
+// 仅桌面按钮启动或再次打开示例。浏览器只接收本进程实际绑定的回环地址。
 func (d *Desktop) OpenWebDemo() error {
+	return d.openWebDemo(listenDemo, func(url string) error {
+		return application.Get().Browser.OpenURL(url)
+	})
+}
+
+func (d *Desktop) openWebDemo(listen func() (net.Listener, error), openURL func(string) error) error {
+	d.demoMu.Lock()
+	defer d.demoMu.Unlock()
+	if d.exiting {
+		return errors.New("打印助手正在退出")
+	}
 	if err := d.ready(); err != nil {
 		return err
 	}
-	if d.demoServer == nil {
-		return fmt.Errorf("网页测试服务未启动：%s", d.demoError)
+	starting := d.demoListener == nil
+	if starting {
+		listener, err := listen()
+		if err != nil {
+			d.demoError = fmt.Errorf("无法启动网页测试服务：%w", err)
+			return d.demoError
+		}
+		d.demoListener = listener
+		d.demoServer = bridge.Serve(listener, demoHandler(listener.Addr().String(), bridge.Address))
 	}
-	return application.Get().Browser.OpenURL(d.demoURL)
+	if err := openURL("http://" + d.demoListener.Addr().String() + "/"); err != nil {
+		// 首次打开失败时归还新端口；已有示例可能正被其他浏览器页面使用。
+		if starting {
+			err = errors.Join(err, d.stopDemoLocked())
+		}
+		d.demoError = fmt.Errorf("无法打开系统浏览器：%w", err)
+		return d.demoError
+	}
+	d.demoError = nil
+	return nil
 }
 
-// 通过操作系统浏览器下载本机内置文件，只打开助手生成的固定地址。
-func (d *Desktop) OpenIntegrationKit() error {
-	if d.demoServer == nil {
-		return fmt.Errorf("网页测试服务未启动")
+func (d *Desktop) StopWebDemo() error {
+	d.demoMu.Lock()
+	defer d.demoMu.Unlock()
+	return d.stopDemoLocked()
+}
+
+func (d *Desktop) stopDemoLocked() error {
+	d.demoError = nil
+	if d.demoListener == nil {
+		return nil
 	}
-	return application.Get().Browser.OpenURL(d.demoURL + "integration.zip")
+	err := d.demoServer.Close()
+	// Serve 可能尚未登记监听器，显式关闭可保证停止返回时端口已经释放。
+	if closeErr := d.demoListener.Close(); !errors.Is(closeErr, net.ErrClosed) {
+		err = errors.Join(err, closeErr)
+	}
+	d.demoServer, d.demoListener = nil, nil
+	return err
+}
+
+// 桌面直接从内置资源保存下载包，无需打开网页测试端口。
+func (d *Desktop) OpenIntegrationKit() error {
+	app := application.Get()
+	dialog := app.Dialog.SaveFile().SetFilename("Beatsprinter-web.zip").AddFilter("ZIP 压缩文件", "*.zip")
+	if window, ok := app.Window.GetByName(consoleWindowName); ok {
+		dialog.AttachToWindow(window)
+	}
+	path, err := dialog.PromptForSingleSelection()
+	// Windows 对话框通过 Wails 内部错误表示取消，macOS 返回空路径。
+	if err != nil && err.Error() == "cancelled by user" {
+		return nil
+	}
+	if err != nil || path == "" {
+		return err
+	}
+	return saveIntegrationKit(path)
+}
+
+func saveIntegrationKit(path string) error {
+	data, err := integrationArchive(bridge.Address)
+	if err != nil {
+		return err
+	}
+	// 选择覆盖已有文件时，完整写入临时文件后才替换原件。
+	file, err := os.CreateTemp(filepath.Dir(path), ".Beatsprinter-web-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(file.Name())
+	_, writeErr := file.Write(data)
+	if err := errors.Join(writeErr, file.Close()); err != nil {
+		return err
+	}
+	return os.Rename(file.Name(), path)
 }
 
 // 设置页只接受四个公开示例的名称，代码作为文本显示，与下载包使用相同的源文件。

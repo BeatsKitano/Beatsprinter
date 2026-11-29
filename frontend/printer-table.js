@@ -70,15 +70,19 @@ export function setupPrinterTable(call, refreshState) {
       }
       const status = node("span", labels[job.state] || job.state, "status");
       status.dataset.state = job.state;
-      summary.append(time, node("span", job.origin, "job-source"), status);
-      const detail = node("div", "", "job-detail");
-      detail.append(node("div", "任务号 " + job.id));
-      if (job.detail) detail.append(node("div", job.detail));
+      const source = node("span", job.origin, "job-source");
+      source.title = job.origin;
+      summary.append(time, source, status);
+      const detail = node("dl", "", "job-detail");
+      detail.append(node("dt", "任务号"), node("dd", job.id, "job-id"));
+      if (job.origin) detail.append(node("dt", "来源"), node("dd", job.origin));
+      if (job.detail) detail.append(node("dt", "回执"), node("dd", job.detail));
       row.append(summary, detail);
       if (row.dataset.key === focusedKey) focusTarget = summary;
       return row;
     });
     container.replaceChildren(...records);
+    el("history-count").textContent = jobs.length ? "最近 " + jobs.length + " 条" : "";
     el("history-empty").hidden = jobs.length > 0;
     focusTarget?.focus({preventScroll:true});
   }
@@ -90,12 +94,36 @@ export function setupPrinterTable(call, refreshState) {
     el("history-printer").textContent = rows.get(id).name.textContent;
     renderHistory();
     dialog.showModal();
-    el("history-close").focus();
+    // 先提交初始样式，再淡入面板和遮罩；入场途中点击关闭可从当前位置反向过渡。
+    dialog.getBoundingClientRect();
+    dialog.classList.add("history-visible");
+    el("jobs").scrollTop = 0;
   }
-  el("history-close").onclick = () => dialog.close();
-  dialog.addEventListener("close", () => {
-    rows.get(openId)?.link.focus({preventScroll:true});
+  async function dismissHistory() {
+    if (!dialog.classList.contains("history-visible")) return;
+    dialog.classList.remove("history-visible");
+    // 原生模态在退场结束后关闭，期间焦点和点击仍由弹窗接管。
+    await Promise.allSettled(dialog.getAnimations().map(animation => animation.finished));
+    dialog.close();
+    (rows.get(openId)?.link || el("refresh-printers")).focus({preventScroll:true});
     openId = null;
+  }
+  el("history-close").onclick = dismissHistory;
+  dialog.addEventListener("cancel", event => {
+    event.preventDefault();
+    dismissHistory();
+  });
+  // 从正文拖到遮罩时保留弹窗，方便复制长回执。
+  let pressedBackdrop = false;
+  function isBackdrop(event) {
+    if (event.target !== dialog) return false;
+    const {left, right, top, bottom} = dialog.getBoundingClientRect();
+    return event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom;
+  }
+  dialog.addEventListener("pointerdown", event => { pressedBackdrop = isBackdrop(event); });
+  dialog.addEventListener("click", event => {
+    if (pressedBackdrop && isBackdrop(event)) dismissHistory();
+    pressedBackdrop = false;
   });
 
   function makeRow(id) {
@@ -124,6 +152,8 @@ export function setupPrinterTable(call, refreshState) {
     const latest = node("td");
     const link = node("button", "", "history-link");
     link.type = "button";
+    link.setAttribute("aria-haspopup", "dialog");
+    link.setAttribute("aria-controls", "history-dialog");
     link.onclick = () => openHistory(id);
     latest.append(link);
     row.append(selection, device, connection, latest);

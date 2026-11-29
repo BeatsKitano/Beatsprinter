@@ -56,9 +56,16 @@ func (d *Desktop) Settings() (SettingsInfo, error) {
 		Version: version, Platform: runtime.GOOS + " / " + runtime.GOARCH,
 		Protocol: bridge.ProtocolVersion, APIBase: "http://" + bridge.Address + "/v1",
 		WebSocketURL: "ws://" + bridge.Address + "/v1/ws", APIOnline: d.server != nil, APIError: d.startupError,
-		DemoURL: d.demoURL, DemoError: d.demoError,
 		Components: []string{"Go " + strings.TrimPrefix(runtime.Version(), "go")},
 	}
+	d.demoMu.Lock()
+	if d.demoListener != nil {
+		s.DemoURL = "http://" + d.demoListener.Addr().String() + "/"
+	}
+	if d.demoError != nil {
+		s.DemoError = d.demoError.Error()
+	}
+	d.demoMu.Unlock()
 	if d.api != nil {
 		s.WebsiteRules, s.WebsiteRuleError = d.api.WebsiteRules()
 	}

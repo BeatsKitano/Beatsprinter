@@ -67,13 +67,17 @@
       <section id="pane-services" data-settings-pane="services" aria-labelledby="services-title" hidden>
         <div class="section-heading">
           <h1 id="services-title"><svg class="icon" aria-hidden="true"><use href="./icons.svg#service"></use></svg>本地服务</h1>
-          <button id="open-demo" class="primary" type="button" disabled><svg class="icon" aria-hidden="true"><use href="./icons.svg#web"></use></svg>网页测试</button>
+          <div class="commands">
+            <button id="stop-demo" type="button" hidden><svg class="icon" aria-hidden="true"><use href="./icons.svg#stop"></use></svg>停止测试</button>
+            <button id="open-demo" class="primary" type="button" disabled><svg class="icon" aria-hidden="true"><use href="./icons.svg#web"></use></svg><span id="open-demo-label">运行网页测试</span></button>
+          </div>
         </div>
         <div class="panel settings-content">
           <dl>
             <dt>HTTP 打印接口</dt><dd id="settings-api"></dd>
             <dt>WebSocket</dt><dd id="settings-ws"></dd>
-            <dt>网页 Demo</dt><dd id="settings-demo"></dd>
+            <dt>网页测试服务</dt><dd id="settings-demo">未运行</dd>
+            <dt>主进程内存</dt><dd><strong id="settings-memory">读取中…</strong><span class="memory-caption">本次运行的驻留内存，不含浏览器和渲染子进程</span></dd>
             <dt>任务队列</dt><dd id="settings-queue"></dd>
             <dt>队列文件</dt><dd id="settings-db"></dd>
           </dl>
@@ -156,7 +160,11 @@
     </dialog>
     <dialog id="history-dialog" aria-labelledby="history-title" aria-describedby="history-printer">
       <div class="dialog-heading">
-        <div><h2 id="history-title"><svg class="icon" aria-hidden="true"><use href="./icons.svg#jobs"></use></svg>最近打印记录</h2><p id="history-printer"></p></div>
+        <span class="history-icon" aria-hidden="true"><svg class="icon"><use href="./icons.svg#jobs"></use></svg></span>
+        <div class="history-heading-text">
+          <h2 id="history-title">最近打印记录</h2>
+          <p class="history-context"><span id="history-printer"></span><span id="history-count"></span></p>
+        </div>
         <button id="history-close" type="button" autofocus aria-label="关闭打印记录" title="关闭"><svg class="icon" aria-hidden="true"><use href="./icons.svg#close"></use></svg></button>
       </div>
       <div id="jobs"></div>

@@ -16,11 +16,15 @@ Beatsprinter 是一款独立的开源浏览器打印助手。网站把 PDF、SVG
 
 ![桌面打印机表格显示勾选框、在线状态和最近任务时间，右上角可打印测试页](docs/images/desktop-printers.png)
 
+![深色模式下展开一条打印记录，查看任务号、来源和回执](docs/images/printer-history.png)
+
 **2. 在侧栏打开「网页集成」。** 默认示例是 TypeScript；也可选择 React、Vue 或原生 JavaScript。「下载示例」会把 SDK、类型声明、组件和样张保存为 ZIP。
 
 ![网页集成说明提供下载示例按钮、接入步骤与默认选中的 TypeScript](docs/images/integration-settings.png)
 
-**3. 在侧栏打开「本地服务」，点「网页测试」。** 选择通信方式、打印机、测试内容和张数，点「打印标签」。随后点「查询上次任务」查看回执。即使显示未知，也可以按所选打印机提交。
+**3. 在侧栏打开「本地服务」，点「运行网页测试」。** 选择通信方式、打印机、测试内容和张数，点「打印标签」。随后点「查询上次任务」查看回执。即使显示未知，也可以按所选打印机提交。
+
+![本地服务显示测试网页的运行状态、停止按钮和主进程内存；图中为示例读数](docs/images/local-services.png)
 
 ![网页测试显示打印机选择、份数、打印和查询上次任务按钮](docs/images/browser-print.png)
 
@@ -28,7 +32,7 @@ Beatsprinter 是一款独立的开源浏览器打印助手。网站把 PDF、SVG
 
 ### 网页如何与打印机通信 / How printing works
 
-网页的 JavaScript 在用户浏览器内访问**同一台电脑**的打印助手。网页测试端口默认是 `17862`，只提供示例页面；业务网站和示例页面都通过 `127.0.0.1:17861/v1` 提交任务。下图按一次打印操作从上到下阅读。
+网页的 JavaScript 在用户浏览器内访问**同一台电脑**的打印助手。点击运行后，网页测试才监听回环端口（首选 `17862`）并提供示例页面；业务网站和示例页面都通过 `127.0.0.1:17861/v1` 提交任务。下图按一次打印操作从上到下阅读。
 
 ```mermaid
 sequenceDiagram
@@ -130,8 +134,8 @@ Wails 3.1 的 YAML 构建需要此开关，成功后可在构建日志的 Output
 
 ### 从浏览器打印第一张标签
 
-1. 在助手侧栏选择「本地服务 → 网页测试」，默认浏览器会打开本机示例，无需 Node.js。点击侧栏「打印机」可回到列表。
-2. 设置中可查看服务状态、地址、端口、依赖和版本说明。打印 API 监听回环端口 17861，Demo 默认 17862，被占用时显示实际分配的端口。
+1. 在助手侧栏选择「本地服务 → 运行网页测试」，默认浏览器会打开本机示例，无需 Node.js。点击侧栏「打印机」可回到列表。
+2. 设置中可查看服务状态、地址、端口、依赖和版本说明。打印 API 监听回环端口 17861，网页测试服务按需启动，首选 17862，被占用时显示实际分配的端口。测试结束后点「停止测试」释放端口，业务网站仍可打印。同页显示主进程当前及本次启动以来的峰值驻留内存（MiB），浏览器和渲染子进程单独计量。
 3. 选择系统打印队列和四语 PDF 或 SVG，输入 1–100 的整数（默认 1），点击「打印标签」。点击「查询上次任务」可读取同一任务的回执。
 4. 点击打印机行的「最近任务」查看回执。若显示“请核对出纸”，先查看实物和系统队列，再决定是否补打。
 
@@ -206,11 +210,13 @@ Starting with v0.1.8, each release on [GitHub Releases](https://github.com/Beats
 
    ![Integration settings showing the download button and the TypeScript-first selector](docs/images/integration-settings.png)
 
-3. Open **本地服务 → 网页测试** (Local service → Web test), select a printer, choose the document and copy count, then click **打印标签** (Print). Use **查询上次任务** to check the receipt.
+3. Open **本地服务 → 运行网页测试** (Local service → Run web test), select a printer, choose the document and copy count, then click **打印标签** (Print). Use **查询上次任务** to check the receipt.
+
+   ![Local service showing the running demo, Stop button and sample main process memory figures](docs/images/local-services.png)
 
    ![Browser demo with printer, document, copies, print button and receipt lookup](docs/images/browser-print.png)
 
-**Communication.** Follow the [bilingual sequence diagram](#print-protocol) above. JavaScript in the user's browser calls the local API at `http://127.0.0.1:17861/v1`. The demo UI uses a separate port (normally 17862). Printer discovery and optional status checks are separate requests. The SDK sends a binary PDF, SVG or PNG with the selected printer ID, dimensions in millimetres and copies to `PUT /jobs/{jobId}`. HTTP 202 acknowledges local acceptance. To follow the job, use `GET /jobs/{jobId}` from the same origin. A submitted receipt means that the OS accepted the job. If the result is uncertain, check the OS queue and physical output before reprinting.
+**Communication.** Follow the [bilingual sequence diagram](#print-protocol) above. JavaScript in the user's browser calls the local API at `http://127.0.0.1:17861/v1`. Starting the demo opens a separate loopback port (normally 17862). Printer discovery and optional status checks are separate requests. The SDK sends a binary PDF, SVG or PNG with the selected printer ID, dimensions in millimetres and copies to `PUT /jobs/{jobId}`. HTTP 202 acknowledges local acceptance. To follow the job, use `GET /jobs/{jobId}` from the same origin. A submitted receipt means that the OS accepted the job. If the result is uncertain, check the OS queue and physical output before reprinting.
 
 ### Choosing HTTP or WebSocket
 
@@ -244,14 +250,16 @@ Connection hints refresh five seconds after each check while the list is visible
 
 ![Desktop confirmation showing which print tasks will be cleared](docs/images/clear-tasks.png)
 
+![A printer’s recent jobs in dark mode, with one receipt expanded](docs/images/printer-history.png)
+
 Click the **最近任务** (Latest job) time to see up to ten of that printer’s most recently accepted jobs. Expand a record for its origin, ID and receipt. The assistant retains up to 100 jobs across all printers, preserving active work and evicting the oldest terminal receipts first. Within the 30-day deduplication window, retrying an evicted job returns HTTP 410.
 
 At startup, Beatsprinter checks the latest stable GitHub Release. Use **Settings → Software update → Check for updates** to check again and open the release page when an update is available. No account is required.
 
 ### Print from a browser
 
-1. Open **本地服务 → 网页测试** (Local service → Web test) in the sidebar to launch the demo in your default browser. Choose **打印机** (Printers) to return to the list. No Node.js installation is required.
-2. Settings shows the running services, ports, dependencies and release notes. The API listens on loopback port 17861. The demo prefers port 17862 and displays its assigned port if that port is busy.
+1. Open **本地服务 → 运行网页测试** (Local service → Run web test) in the sidebar to launch the demo in your default browser. Choose **打印机** (Printers) to return to the list. No Node.js installation is required.
+2. Settings shows the running services, ports, dependencies and release notes. The API listens on loopback port 17861. The demo opens port 17862 on demand, or another available loopback port. Select **停止测试** (Stop test) to release it. Business websites can continue printing. Local service also shows the main process’s current and lifetime peak resident memory in MiB. Browser and renderer child processes are excluded.
 3. Choose an installed queue and the multilingual PDF or SVG sample. Enter 1–100 labels (default 1) and click **打印标签** (Print labels). The selected copies are submitted as a single job. Use the lookup button to check its receipt.
 4. Click the printer’s latest job time in the desktop app to check the receipt. If its outcome is uncertain, check the physical output and OS queue before deciding whether to reprint.
 

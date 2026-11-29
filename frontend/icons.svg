@@ -18,4 +18,5 @@
   <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
   <symbol id="shield" viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 4 3 7 8 10 5-3 8-6 8-10V6z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></symbol>
   <symbol id="trash" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></symbol>
+  <symbol id="stop" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="3"/></symbol>
 </svg>

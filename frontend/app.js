@@ -70,6 +70,7 @@ function navigate(view) {
     else button.removeAttribute("aria-current");
   }
   for (const pane of panes) pane.hidden = pane.dataset.settingsPane !== view;
+  refreshMemory();
   if (isHome) printers.refreshConnections();
   else if (view === "websites") loadWebsites();
   else loadSettings();
@@ -110,7 +111,34 @@ el("website-form").onsubmit = async event => {
   } catch (error) { websiteResult.textContent = String(error?.message || error); }
   finally { websiteFields.disabled = false; }
 };
+// 内存是当前主进程的驻留字节数。仅在用户查看本地服务时采样，托盘休眠和切换分区即停止。
+const servicesPane = el("pane-services");
+const memorySampleMs = 5000;
+let memoryTimer;
+let samplingMemory = false;
+async function refreshMemory() {
+  clearTimeout(memoryTimer);
+  if (servicesPane.hidden || document.hidden || samplingMemory) return;
+  samplingMemory = true;
+  const output = el("settings-memory");
+  try {
+    const { current, peak } = await callDesktop("MemoryUsage");
+    const mebibyte = 1024 * 1024;
+    output.textContent = "当前 " + (current / mebibyte).toFixed(1) + " MiB";
+    if (peak > 0) output.textContent += "　峰值 " + (peak / mebibyte).toFixed(1) + " MiB";
+  } catch {
+    output.textContent = "暂时无法读取";
+  } finally {
+    samplingMemory = false;
+    if (!servicesPane.hidden && !document.hidden) memoryTimer = setTimeout(refreshMemory, memorySampleMs);
+  }
+}
+document.addEventListener("visibilitychange", refreshMemory);
+
 const openDemo = el("open-demo");
+const stopDemo = el("stop-demo");
+let demoBusy = false;
+let settingsRevision = 0;
 function showQueueBackup(path) {
   el("queue-backup").hidden = !path;
   el("queue-backup").textContent = path ? "原队列已备份至 " + path + "。请从托盘退出并重新打开助手。" : "";
@@ -128,13 +156,15 @@ el("backup-queue").onclick = async () => {
   }
 };
 async function loadSettings() {
+  const revision = ++settingsRevision;
   openDemo.disabled = true;
   el("integration-download").disabled = true;
   el("settings-error").textContent = "";
   try {
     const info = await Call.ByName("main.Desktop.Settings");
+    if (revision !== settingsRevision) return;
     showVersion(info);
-    el("integration-download").disabled = !info.demoURL;
+    el("integration-download").disabled = false;
     el("settings-api").textContent = [info.apiOnline ? "运行中" : "未启动", info.apiBase, info.apiError].filter(Boolean).join(" · ");
     el("settings-ws").textContent = info.webSocketURL;
     el("settings-queue").textContent = info.queueError || info.apiError || "运行中";
@@ -142,8 +172,11 @@ async function loadSettings() {
     el("queue-recovery").hidden = !info.canRecoverQueue;
     el("queue-recovery").open = false;
     showQueueBackup(info.queueBackup);
-    el("settings-demo").textContent = info.demoURL ? "运行中 · " + info.demoURL : "未启动 · " + (info.demoError || info.apiError || "打印服务尚未就绪");
-    openDemo.disabled = !info.demoURL || !info.apiOnline;
+    el("settings-demo").textContent = info.demoURL ? "运行中 · " + info.demoURL : (info.demoError || "未运行");
+    el("open-demo-label").textContent = info.demoURL ? "打开测试网页" : "运行网页测试";
+    openDemo.disabled = demoBusy || !info.apiOnline;
+    stopDemo.hidden = !info.demoURL;
+    stopDemo.disabled = demoBusy;
     el("settings-backend").textContent = info.backend;
     el("settings-webview").textContent = info.webView;
     el("settings-components").textContent = info.components.join(" · ");
@@ -185,13 +218,24 @@ el("integration-download").onclick = async () => {
     el("integration-error").textContent = String(error?.message || error);
   }
 };
-openDemo.onclick = async () => {
+// 无论浏览器打开是否成功，都重新读取实际监听状态，以便用户重开网页或停止服务。
+async function changeDemo(method) {
+  if (demoBusy) return;
+  demoBusy = true;
+  openDemo.disabled = stopDemo.disabled = true;
+  let problem = "";
   try {
-    await Call.ByName("main.Desktop.OpenWebDemo");
+    await callDesktop(method);
   } catch (error) {
-    el("settings-error").textContent = String(error?.message || error);
+    problem = String(error?.message || error);
+  } finally {
+    demoBusy = false;
+    await loadSettings();
+    if (problem) el("settings-error").textContent = problem;
   }
-};
+}
+openDemo.onclick = () => changeDemo("OpenWebDemo");
+stopDemo.onclick = () => changeDemo("StopWebDemo");
 // 启动与手动检查共用入口。检查期间禁用按钮，网络等待与打印状态刷新独立。
 const checkButton = el("check-update");
 const updateResult = el("update-result");
