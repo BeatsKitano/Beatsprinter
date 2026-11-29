@@ -3,7 +3,7 @@
 package printing
 
 import (
-	"math"
+	"slices"
 	"testing"
 )
 
@@ -30,22 +30,21 @@ func TestCUPSDeviceStatus(t *testing.T) {
 	}
 }
 
-// 同一次纸型选择同时决定 PDF 尺寸和 lp 的 -o media 参数，全程不启动系统命令。
+// 用线上出现过的 80×150 默认配置验证实际的 lp 参数；无需启动驱动或消耗标签纸。
 func TestCUPSMediaMatchesDocument(t *testing.T) {
-	template := Size{60, 40}
+	ppd := []byte("*DefaultPageSize: Custom.80x150mm\n*PaperDimension A4/A4: \"595 842\"")
 	for _, tc := range []struct {
-		keyword, ppd   string
-		want           Size
-		option, source string
+		page  Size
+		paper string
 	}{
-		{"VendorLabel", "", template, "media=Custom.60.000x40.000mm", "模板"},
-		{"", "", template, "media=Custom.60.000x40.000mm", "模板"},
-		{"A4", "", Size{210, 297}, "media=A4", "驱动"},
-		{"VendorLabel", "*PaperDimension VendorLabel: \"144 72\"", Size{50.8, 25.4}, "media=VendorLabel", "驱动"},
+		{Size{60, 40}, "Custom.60.000x40.000mm"},
+		{Size{40, 60}, "Custom.40.000x60.000mm"},
+		{Size{210, 297}, "A4"},
 	} {
-		stock, source := (media{keyword: tc.keyword, Size: paperDimensions(tc.keyword, tc.ppd)}).resolve(template)
-		if math.Abs(stock.Width-tc.want.Width) > 0.000001 || math.Abs(stock.Height-tc.want.Height) > 0.000001 || cupsMediaOption(stock) != tc.option || source != tc.source {
-			t.Errorf("纸型 %q 合成为 %+v，提交为 %s，来源 %s", tc.keyword, stock.Size, cupsMediaOption(stock), source)
+		opt := Options{Size: tc.page, Printer: "Label", Copies: 3, SpoolTitle: "receipt"}
+		want := []string{"-d", "Label", "-n", "3", "-o", "media=" + tc.paper, "-o", "PageSize=" + tc.paper, "-o", "print-scaling=none", "-o", "position=top-left", "-t", "receipt", "document.pdf"}
+		if got := cupsPrintArgs(opt, "document.pdf", ppd); !slices.Equal(got, want) {
+			t.Errorf("输入 %v 的作业参数为 %v，预期 %v", tc.page, got, want)
 		}
 	}
 }

@@ -126,7 +126,7 @@ Wails 3.1 的 YAML 构建需要此开关，成功后可在构建日志的 Output
 
 ![在打印机页预览清理范围并确认清空](docs/images/clear-tasks.png)
 
-在侧栏选择「打印机」，勾选一台或多台设备，再点右上角的「打印测试页」。每台选中设备各收到一份四语 PDF，含中文、英文、日文、法文的 5、7.5、10.5 pt 字样及 20 mm 标尺。样张内容尺寸为 60 × 40 mm，输出纸型由驱动决定。安装或更换打印机后可刷新列表。
+在侧栏选择「打印机」，勾选一台或多台设备，再点右上角的「打印测试页」。每台选中设备各收到一份四语 PDF，含中文、英文、日文、法文的 5、7.5、10.5 pt 字样及 20 mm 标尺。测试页按 60 × 40 mm 提交，请装入对应标签。安装或更换打印机后可刷新列表。
 
 列表可见时，连接提示在每次查询结束 5 秒后刷新。USB 设备可按身份核对，驱动信息不足时显示「未知」。在线、离线和未知均可勾选。接收新任务时，对应打印机行短暂亮起，窗口显示蓝点，macOS 菜单栏打印机旁的单色圆点短暂闪动，Windows 托盘显示蓝点。
 
@@ -186,7 +186,7 @@ React 页面导入 `import ReactPrint from "./beatsprinter/integration/ReactPrin
 ### 尺寸、清晰度与出纸
 
 - 准备文件支持单任务 128 MiB、运行中合计 384 MiB。超过额度时会返回提交前失败。助手重启后会回收专属目录中遗留的临时文件；正在被 Windows 驱动读取的页面会保留到释放后。
-- 模板宽高使用毫米。助手优先采用目标驱动报告的纸型尺寸，无法取得尺寸时采用本单模板尺寸。内容左上对齐并按原尺寸合成，超出当前页的部分裁切，较大的页面留白。换卷后由用户在驱动中选择实际纸型，由设备处理间隙。
+- 请求的毫米宽高同时决定 PDF 页框和本次驱动作业的纸型。PDF 内容左上对齐、保持原比例与物理尺寸。换卷时，装入与模板相符的纸张即可。驱动须支持请求尺寸，标签间隙仍由设备处理。
 - macOS 将合成的 PDF 交给 CUPS。Windows 使用随助手分发的 PDFium 离线渲染器按设备分辨率准备页面，再交给 GDI 驱动，当前上限为 600 DPI 和每页 2400 万像素。可查看[渲染组件许可](frontend/print-licenses.txt)。Windows 的最终提交包含栅格化。优先使用定稿 PDF 或自包含 SVG，中文小字建议使用系统已有字体或嵌入字体的 PDF。
 - 同一来源用相同任务号和相同内容重试时复用回执。每个打印机队列按接单顺序提交，提交结果不确定时保留记录供人工核对。“已提交系统”表示系统队列已接单；实际张数、条码可读性和停在标签间隙的位置需用对应设备确认。
 
@@ -246,7 +246,7 @@ Closing the window keeps the assistant running and processing print jobs. On mac
 
 ### Find printers and print a test page
 
-Choose **打印机** (Printers) in the sidebar, select one or more devices and click **打印测试页** (Print test page) in the toolbar. Each selected device receives one PDF with Chinese, English, Japanese and French samples at 5, 7.5 and 10.5 pt and a 20 mm ruler. The test artwork is 60 × 40 mm and uses the driver-selected stock. Refresh the list after adding or changing printers.
+Choose **打印机** (Printers) in the sidebar, select one or more devices and click **打印测试页** (Print test page) in the toolbar. Each selected device receives one PDF with Chinese, English, Japanese and French samples at 5, 7.5 and 10.5 pt and a 20 mm ruler. The test job requests a 60 × 40 mm page. Load matching stock. Refresh the list after adding or changing printers.
 
 Connection hints refresh five seconds after each check while the list is visible. A USB identity can confirm attachment. Where the driver provides insufficient evidence, the state is unknown. Printers in any state can be selected. When the assistant accepts a job, the corresponding printer row briefly lights up and the window shows a blue activity dot. The macOS menu bar printer pulses a monochrome dot that follows the system appearance. The Windows tray pulses a blue dot.
 
@@ -290,7 +290,7 @@ Use a select named `printer`, submit button named `print`, ordinary buttons name
 
 ### Print behavior and verification
 
-- Supply content dimensions in millimetres. The assistant composes content at its original size, aligned to the top left of the driver-selected page. Smaller pages clip content and larger pages leave whitespace. If the driver cannot report physical dimensions, the job uses its template dimensions. After a roll change, select the installed stock in the driver. Gap sensing belongs to the device.
+- Supply the job width and height in millimetres. These dimensions set both the composed PDF page and the per-job driver paper size. PDF artwork keeps its physical size, aligned to the top left. Load stock matching the template and use a driver that supports the requested dimensions. The device handles gap sensing.
 - On macOS the composed PDF goes to CUPS. On Windows the bundled PDFium renderer prepares pages offline for GDI at device resolution, capped at 600 DPI and 24 megapixels per page. See the [renderer notices](frontend/print-licenses.txt). Prefer final-form PDF or self-contained SVG. For small multilingual text, use installed fonts or a PDF with embedded fonts.
 - Temporary spool files have a 128 MiB per-job and 384 MiB aggregate budget. Going over budget fails during preparation. On restart the assistant reclaims abandoned files in its own spool directory, preserving pages still in use by a Windows print process.
 - The same origin, job ID and payload return the same job receipt. Each printer has its own FIFO submission queue. An interrupted submission is recorded as uncertain and requires operator review. OS queue acceptance and physical output are separate events.

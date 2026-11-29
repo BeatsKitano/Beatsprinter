@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -34,17 +33,14 @@ func windowsPowerShell(ctx context.Context, script string) *exec.Cmd {
 	return cmd
 }
 
-func windowsCommand(ctx context.Context, mode, printer, file string, copies int, fallback Size) *exec.Cmd {
+func windowsCommand(ctx context.Context, mode, printer, file string, copies int) *exec.Cmd {
 	cmd := windowsPowerShell(ctx, windowsBridge)
 	cmd.Env = append(os.Environ(), "BP_OPERATION="+mode, "BP_PRINTER="+printer, "BP_DOCUMENT="+file, "BP_COPIES="+strconv.Itoa(copies))
-	if fallback.Valid() {
-		cmd.Env = append(cmd.Env, "BP_TEMPLATE_WIDTH="+strconv.Itoa(int(math.Round(fallback.Width/0.254))), "BP_TEMPLATE_HEIGHT="+strconv.Itoa(int(math.Round(fallback.Height/0.254))))
-	}
 	return cmd
 }
 
-func windowsCall(ctx context.Context, mode, printer, file string, copies int, fallback Size, extraEnv ...string) (string, error) {
-	cmd := windowsCommand(ctx, mode, printer, file, copies, fallback)
+func windowsCall(ctx context.Context, mode, printer, file string, copies int, extraEnv ...string) (string, error) {
+	cmd := windowsCommand(ctx, mode, printer, file, copies)
 	cmd.Env = append(cmd.Env, extraEnv...)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
@@ -62,7 +58,7 @@ func printerList(ctx context.Context, withStatus bool) ([]Printer, error) {
 	if withStatus {
 		mode = "status"
 	}
-	out, err := windowsCall(ctx, mode, "", "", 0, Size{})
+	out, err := windowsCall(ctx, mode, "", "", 0)
 	if err != nil {
 		if withStatus && ctx.Err() == nil {
 			return printerList(ctx, false)
@@ -75,29 +71,19 @@ func printerList(ctx context.Context, withStatus bool) ([]Printer, error) {
 	}
 	return list, nil
 }
-func selectedMedia(ctx context.Context, name string) media {
-	out, err := windowsCall(ctx, "media", name, "", 0, Size{})
+
+// DPI 只决定栅格化精度，查询失败由渲染器使用已有的分辨率回退策略。
+func printerDPI(ctx context.Context, printer string) float64 {
+	out, err := windowsCall(ctx, "dpi", printer, "", 0)
 	if err != nil {
-		return media{}
+		return 0
 	}
-	var s struct {
-		Size
-		DPI float64
-	}
-	if json.Unmarshal([]byte(out), &s) != nil {
-		return media{}
-	}
-	if !s.Valid() {
-		return media{dpi: s.DPI}
-	}
-	return media{Size: s.Size, keyword: "driver", dpi: s.DPI}
+	dpi, _ := strconv.ParseFloat(out, 64)
+	return dpi
 }
-func spool(ctx context.Context, opt Options, file string, stock media) (string, error) {
-	var page Size
-	if stock.keyword == "" {
-		page = stock.Size
-	}
-	return windowsCall(ctx, "print", opt.Printer, file, opt.Copies, page, "BP_SPOOL_TITLE="+opt.SpoolTitle)
+
+func spool(ctx context.Context, opt Options, file string) (string, error) {
+	return windowsCall(ctx, "print", opt.Printer, file, opt.Copies, "BP_SPOOL_TITLE="+opt.SpoolTitle)
 }
 
 // 旧版 Windows 回执只有“已接单”提示，无法据此定位系统作业。

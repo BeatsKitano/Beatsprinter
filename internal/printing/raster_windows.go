@@ -44,7 +44,7 @@ var windowsPDFPool = retryInitialization(5*time.Second, func() (pdfium.Pool, err
 
 // 每页生成一个文件，以免同时持有整单位图；任一页失败都发生在调用驱动之前。
 // 清单最后写入，本单结束时由 Prepare 的清理函数统一释放文件。
-func prepareSpoolFile(ctx context.Context, job *spoolJob, pdf []byte, stock media) (string, error) {
+func prepareSpoolFile(ctx context.Context, job *spoolJob, pdf []byte, opt Options) (string, error) {
 	pool, err := windowsPDFPool()
 	if err != nil {
 		return "", fmt.Errorf("初始化 Windows PDF 渲染器：%w", err)
@@ -78,12 +78,12 @@ func prepareSpoolFile(ctx context.Context, job *spoolJob, pdf []byte, stock medi
 		return "", fmt.Errorf("PDF 页数超出范围：%d", count.PageCount)
 	}
 
-	dpi := stock.dpi
+	dpi := printerDPI(ctx, opt.Printer)
 	if dpi <= 0 || dpi > maxPrintDPI {
 		dpi = maxPrintDPI
 	}
-	width := stock.Width * dpi / millimetresPerInch
-	height := stock.Height * dpi / millimetresPerInch
+	width := opt.Width * dpi / millimetresPerInch
+	height := opt.Height * dpi / millimetresPerInch
 	scale := math.Min(1, math.Sqrt(maxImagePixels/(width*height)))
 	for i := 0; i < count.PageCount; i++ {
 		if err := ctx.Err(); err != nil {
@@ -102,7 +102,7 @@ func prepareSpoolFile(ctx context.Context, job *spoolJob, pdf []byte, stock medi
 	layout := struct {
 		Size
 		Pages int `json:"pages"`
-	}{stock.Size, count.PageCount}
+	}{opt.Size, count.PageCount}
 	manifest, err := json.Marshal(layout)
 	if err != nil {
 		return "", err

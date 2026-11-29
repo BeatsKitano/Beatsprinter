@@ -23,11 +23,11 @@ func TestDesktopPrintTestPage(t *testing.T) {
 	defer store.Close()
 	const queue = "标签队列"
 	worker := bridge.NewWorker(store, func(ctx context.Context, opt printing.Options, data []byte) (*printing.Prepared, error) {
-		if opt.Printer != queue || opt.Copies != 1 || opt.Type != "application/pdf" {
+		if opt.Size != (printing.Size{Width: 60, Height: 40}) || opt.Printer != queue || opt.Copies != 1 || opt.Type != "application/pdf" {
 			t.Errorf("测试页任务参数异常：%+v", opt)
 		}
 		var renderer printing.Renderer
-		pdf, err := renderer.Document(ctx, opt, data, printing.Size{Width: 60, Height: 40})
+		pdf, err := renderer.Document(ctx, opt, data, opt.Size)
 		if err != nil {
 			return nil, err
 		}

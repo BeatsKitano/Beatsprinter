@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -65,13 +66,15 @@ func TestWindowsPrintToPDF(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer r.Close()
-	doc, err := r.Prepare(ctx, Options{Size: Size{60, 40}, Printer: printer, Copies: 3, Type: "application/pdf"}, input)
+	// 文件驱动支持横向 A4。用非默认方向验证最终输出，避开虚拟打印机对自定义表单的限制。
+	pageSize := Size{297, 210}
+	doc, err := r.Prepare(ctx, Options{Size: pageSize, Printer: printer, Copies: 3, Type: "application/pdf"}, input)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer doc.Close()
 	// 直接检查生产命令的退出码，同时验证提交标记。若退出时崩溃，即使系统已生成文件也必须报错。
-	cmd := windowsCommand(ctx, "print", printer, doc.File, 3, Size{})
+	cmd := windowsCommand(ctx, "print", printer, doc.File, 3)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {
@@ -96,6 +99,15 @@ func TestWindowsPrintToPDF(t *testing.T) {
 	pages, err := api.PageCount(ctx, bytes.NewReader(result), nil)
 	if err != nil || pages != 3 {
 		t.Fatalf("应当输出三页 PDF，实际页数 %d，错误 %v", pages, err)
+	}
+	dims, err := api.PageDims(ctx, bytes.NewReader(result), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, dim := range dims {
+		if math.Abs(dim.Width*25.4/72-pageSize.Width) > 0.5 || math.Abs(dim.Height*25.4/72-pageSize.Height) > 0.5 {
+			t.Fatalf("文件驱动第 %d 页实际为 %v pt，任务要求 %v mm", i+1, dim, pageSize)
+		}
 	}
 	pool, err := windowsPDFPool()
 	if err != nil {
@@ -155,14 +167,14 @@ func TestWindowsReceipt(t *testing.T) {
 }
 
 // 直接执行发布包嵌入的 PowerShell 的两个枚举分支，验证即使没有打印机也返回 JSON 数组。
-// 纸型读取只针对系统文件打印机；整段测试不会提交任务。
+// 分辨率读取只针对系统文件打印机；整段测试不会提交任务。
 func TestWindowsDiscoveryScript(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	const virtualPrinter = "Microsoft Print to PDF"
 	hasFilePrinter := false
 	for _, mode := range []string{"list", "status"} {
-		out, err := windowsCall(ctx, mode, "", "", 0, Size{})
+		out, err := windowsCall(ctx, mode, "", "", 0)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -180,8 +192,8 @@ func TestWindowsDiscoveryScript(t *testing.T) {
 		}
 	}
 	if hasFilePrinter {
-		if m := selectedMedia(ctx, virtualPrinter); !m.Size.Valid() {
-			t.Fatalf("无法读取文件打印机的纸型：%+v", m)
+		if dpi := printerDPI(ctx, virtualPrinter); dpi <= 0 {
+			t.Fatalf("无法读取文件打印机的分辨率：%v", dpi)
 		}
 	}
 }

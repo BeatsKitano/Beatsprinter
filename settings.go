@@ -80,7 +80,7 @@ func (d *Desktop) Settings() (SettingsInfo, error) {
 		s.Backend = "PDFium、Windows PowerShell、GDI 和系统打印驱动（清理队列使用 PrintManagement）"
 		s.WebView = "Microsoft Edge WebView2 Runtime"
 	} else {
-		s.Backend = "CUPS 系统打印队列（lp、lpstat、lpoptions，使用 IPP 取消作业）"
+		s.Backend = "CUPS 系统打印队列（lp、lpstat，使用 IPP 取消作业）"
 		s.WebView = "系统 WebKit"
 	}
 	// 从 Go 二进制读取实际链接的模块版本，避免依赖升级后界面仍显示旧版本号。

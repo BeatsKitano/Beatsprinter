@@ -29,18 +29,14 @@ if ($env:BP_OPERATION -in @('list','status')) {
 $settings = New-Object Drawing.Printing.PrinterSettings
 $settings.PrinterName = $env:BP_PRINTER
 if (!$settings.IsValid) { throw 'Selected printer is unavailable' }
-if ($env:BP_OPERATION -eq 'media') {
-  $s = $settings.DefaultPageSettings
-  $w = $s.PaperSize.Width * 0.254
-  $h = $s.PaperSize.Height * 0.254
-  if ($s.Landscape) { $w,$h = $h,$w }
+if ($env:BP_OPERATION -eq 'dpi') {
   # 驱动的预设分辨率有时用负数枚举表示，测量画布返回实际 DPI。
   $dpi = 0
   try {
     $graphics = $settings.CreateMeasurementGraphics()
     try { $dpi = [Math]::Min($graphics.DpiX,$graphics.DpiY) } finally { $graphics.Dispose() }
-  } catch { } # 读取分辨率失败仍可使用纸型。
-  @{width=$w;height=$h;dpi=$dpi} | ConvertTo-Json -Compress
+  } catch { } # 读取分辨率失败时由 Go 渲染器回退。
+  $dpi.ToString([Globalization.CultureInfo]::InvariantCulture)
   return
 }
 if ($env:BP_OPERATION -ne 'print') { throw 'Unknown operation' }
@@ -53,11 +49,28 @@ $directory = [IO.Path]::GetDirectoryName($env:BP_DOCUMENT)
 $doc = New-Object Drawing.Printing.PrintDocument
 $doc.PrinterSettings = $settings
 $doc.PrinterSettings.Copies = 1
-# 仅驱动未提供纸型时为本单设置模板尺寸，单位为百分之一英寸。
-if ($env:BP_TEMPLATE_WIDTH -and $env:BP_TEMPLATE_HEIGHT) {
-  $doc.DefaultPageSettings.Landscape = $false
-  $doc.DefaultPageSettings.PaperSize = [Drawing.Printing.PaperSize]::new('Beatsprinter',[int]$env:BP_TEMPLATE_WIDTH,[int]$env:BP_TEMPLATE_HEIGHT)
+# 与栅格使用同一份清单。驱动的表单单位为百分之一英寸，标准纸优先复用驱动表单 ID。
+$width = [int][Math]::Round($layout.width / 0.254)
+$height = [int][Math]::Round($layout.height / 0.254)
+$form = $null
+$landscape = $false
+foreach ($paper in $settings.PaperSizes) {
+  # .NET 表单尺寸取整到百分之一英寸；同一规格的两个来源可能相差一个单位。
+  if ([Math]::Abs($paper.Width - $width) -le 1 -and [Math]::Abs($paper.Height - $height) -le 1) {
+    $form = $paper
+    $landscape = $false
+    break
+  }
+  if ([Math]::Abs($paper.Width - $height) -le 1 -and [Math]::Abs($paper.Height - $width) -le 1) {
+    $form = $paper
+    $landscape = $true
+  }
 }
+if (!$form) {
+  $form = [Drawing.Printing.PaperSize]::new('Beatsprinter', $width, $height)
+}
+$doc.DefaultPageSettings.PaperSize = $form
+$doc.DefaultPageSettings.Landscape = $landscape
 $doc.DocumentName = if ($env:BP_SPOOL_TITLE) { $env:BP_SPOOL_TITLE } else { 'Beatsprinter' }
 $doc.PrintController = New-Object Drawing.Printing.StandardPrintController
 $script:pageIndex = 0

@@ -5,6 +5,7 @@ package printing
 import (
 	"context"
 	"fmt"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -50,84 +51,46 @@ func printerList(ctx context.Context, withStatus bool) ([]Printer, error) {
 	}
 	return list, nil
 }
-func selectedMedia(ctx context.Context, name string) media {
-	out, err := cups(ctx, "lpoptions", "-p", name)
-	if err != nil {
-		return media{}
-	}
-	var keyword string
-	for _, f := range strings.Fields(out) {
-		k, v, ok := strings.Cut(f, "=")
-		if ok && (k == "PageSize" || k == "media") {
-			keyword = strings.Split(v, ",")[0]
-			if k == "PageSize" {
-				break
-			}
-		}
-	}
-	if keyword == "" {
-		return media{}
-	}
-	var ppd []byte
-	if filepath.Base(name) == name {
-		ppd, _ = os.ReadFile(filepath.Join("/etc/cups/ppd", name+".ppd"))
-	}
-	return media{Size: paperDimensions(keyword, string(ppd)), keyword: keyword}
-}
 
 // CUPS 读取单个 PDF，已打开的文件描述符在目录清理后仍然有效。
 func removeAbandonedJob(dir string) (bool, error) { return false, os.RemoveAll(dir) }
 
 // CUPS 直接接收合成 PDF，保留字形和矢量线条。
-func prepareSpoolFile(_ context.Context, job *spoolJob, pdf []byte, _ media) (string, error) {
+func prepareSpoolFile(_ context.Context, job *spoolJob, pdf []byte, _ Options) (string, error) {
 	return job.writeBytes("document.pdf", pdf)
 }
 
-func cupsMediaOption(stock media) string {
-	if stock.keyword != "" {
-		return "media=" + stock.keyword
+// 传统 PPD 队列有些只接受已命名的纸型。按任务给定的物理尺寸匹配可用规格，
+// PPD 中的默认项不参与选择。半个 PostScript 点的容差用于兼容取整的 PaperDimension。
+var ppdPaperSize = regexp.MustCompile(`(?m)^\*PaperDimension[ \t]+([^/:\s]+)(?:/[^:\r\n]*)?:[ \t]*"([0-9.]+)\s+([0-9.]+)"`)
+
+func cupsPaperName(page Size, ppd []byte) string {
+	width := page.Width * pointsPerInch / millimetresPerInch
+	height := page.Height * pointsPerInch / millimetresPerInch
+	for _, form := range ppdPaperSize.FindAllSubmatch(ppd, -1) {
+		w, errW := strconv.ParseFloat(string(form[2]), 64)
+		h, errH := strconv.ParseFloat(string(form[3]), 64)
+		if errW == nil && errH == nil && math.Abs(w-width) <= 0.5 && math.Abs(h-height) <= 0.5 {
+			return string(form[1])
+		}
 	}
-	return fmt.Sprintf("media=Custom.%.3fx%.3fmm", stock.Width, stock.Height)
+	return fmt.Sprintf("Custom.%.3fx%.3fmm", page.Width, page.Height)
 }
 
-func spool(ctx context.Context, opt Options, file string, stock media) (string, error) {
-	args := []string{"-d", opt.Printer, "-n", strconv.Itoa(opt.Copies), "-o", cupsMediaOption(stock), "-o", "print-scaling=none", "-o", "position=top-left"}
+func cupsPrintArgs(opt Options, file string, ppd []byte) []string {
+	paper := cupsPaperName(opt.Size, ppd)
+	// 同时覆盖 IPP 的 media 和旧驱动的 PageSize。用户保存的另一项默认值不能改变本单纸长。
+	args := []string{"-d", opt.Printer, "-n", strconv.Itoa(opt.Copies), "-o", "media=" + paper, "-o", "PageSize=" + paper, "-o", "print-scaling=none", "-o", "position=top-left"}
 	if opt.SpoolTitle != "" {
 		args = append(args, "-t", opt.SpoolTitle)
 	}
-	return cups(ctx, "lp", append(args, file)...)
+	return append(args, file)
 }
 
-// 先读取选中选项的精确物理宽高，再解析有单位的尺寸；禁止把无单位 4x6 当毫米。
-func paperDimensions(name, ppd string) Size {
-	pattern := regexp.MustCompile(`(?m)^\*PaperDimension[ \t]+` + regexp.QuoteMeta(name) + `(?:/[^:\r\n]*)?:[ \t]*"([0-9.]+)\s+([0-9.]+)"`)
-	parse := func(a, b string, factor float64) Size {
-		x, _ := strconv.ParseFloat(a, 64)
-		y, _ := strconv.ParseFloat(b, 64)
-		return Size{x * factor, y * factor}
+func spool(ctx context.Context, opt Options, file string) (string, error) {
+	var ppd []byte
+	if filepath.Base(opt.Printer) == opt.Printer {
+		ppd, _ = os.ReadFile(filepath.Join("/etc/cups/ppd", opt.Printer+".ppd"))
 	}
-	if m := pattern.FindStringSubmatch(ppd); m != nil {
-		return parse(m[1], m[2], millimetresPerInch/pointsPerInch)
-	}
-	re := regexp.MustCompile(`(?i)^(Custom\.)?([\d.]+)x([\d.]+)(mm|cm|in|pt)?$`)
-	if m := re.FindStringSubmatch(name); m != nil {
-		unit := strings.ToLower(m[4])
-		if unit == "" && m[1] != "" {
-			unit = "pt"
-		}
-		factors := map[string]float64{"mm": 1, "cm": 10, "in": 25.4, "pt": 25.4 / 72}
-		if f, ok := factors[unit]; ok {
-			return parse(m[2], m[3], f)
-		}
-	}
-	// IPP 自描述关键字携带单位；其余厂商短名只有在 PPD 提供尺寸时才可解释。
-	if prefix, dimensions, ok := strings.Cut(name, "_"); ok && prefix != "" {
-		if cut := strings.LastIndex(dimensions, "_"); cut >= 0 {
-			dimensions = dimensions[cut+1:]
-		}
-		if re.MatchString(dimensions) {
-			return paperDimensions(dimensions, "")
-		}
-	}
-	return map[string]Size{"A4": {210, 297}, "A5": {148, 210}, "ISOB5": {176, 250}, "JISB5": {182, 257}, "Letter": {215.9, 279.4}}[name]
+	return cups(ctx, "lp", cupsPrintArgs(opt, file, ppd)...)
 }
