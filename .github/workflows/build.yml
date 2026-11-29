@@ -27,11 +27,11 @@ jobs:
           node --test test/*.test.mjs
           npm ci --prefix test/integration-types --ignore-scripts --no-audit --no-fund
           npm run --prefix test/integration-types check
-      - name: 验证真实浏览器的 HTTP 和 WebSocket 打印
+      - name: 验证桌面打印机工作区和真实浏览器的 HTTP、WebSocket 打印
         if: runner.os == 'macOS'
         env:
           BEATSPRINTER_DEMO_TEST: '1'
-        run: go test -run '^TestBrowserDemoRoundTrip$' -count=1 .
+        run: go test -run '^(TestBrowserDemoRoundTrip|TestDesktopPrinterWorkspace)$' -count=1 .
       - name: 验证无控制台句柄的 Windows 桌面打印
         if: runner.os == 'Windows'
         env:

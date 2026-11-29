@@ -1,0 +1,85 @@
+package main
+
+import (
+	"context"
+	"io/fs"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"testing"
+	"time"
+
+	"github.com/chromedp/chromedp"
+	"github.com/chromedp/chromedp/kb"
+)
+
+// 打开实际内嵌的桌面前端；只替换原生运行时，不连接打印服务。覆盖批量操作、
+// 按设备隔离的接单反馈与回执，以及浏览器键盘操作和不同宽度下的设置导航。
+func TestDesktopPrinterWorkspace(t *testing.T) {
+	if os.Getenv("BEATSPRINTER_DEMO_TEST") != "1" {
+		t.Skip("设置 BEATSPRINTER_DEMO_TEST=1 运行桌面浏览器验收")
+	}
+	assets, err := fs.Sub(files, "frontend")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	mux.Handle("/", http.FileServerFS(assets))
+	mux.HandleFunc("/wails/runtime.js", func(w http.ResponseWriter, r *http.Request) {
+		http.ServeFile(w, r, "testdata/desktop-runtime.js")
+	})
+	server := httptest.NewServer(mux)
+	defer server.Close()
+	tab, closeTab := chromedp.NewContext(context.Background())
+	defer closeTab()
+	ctx, cancel := context.WithTimeout(tab, 45*time.Second)
+	defer cancel()
+	click := func(selector string) {
+		t.Helper()
+		if _, err := chromedp.Run(ctx, chromedp.Click(selector)); err != nil {
+			t.Fatalf("点击 %s：%v", selector, err)
+		}
+	}
+	expect := func(expression string) {
+		t.Helper()
+		if _, err := chromedp.Run(ctx, chromedp.Poll[bool](expression, chromedp.WithPollingTimeout(4*time.Second))); err != nil {
+			t.Fatalf("界面断言失败：%s：%v", expression, err)
+		}
+	}
+	for _, size := range []struct {
+		width int64
+		theme string
+	}{{900, "light"}, {400, "dark"}} {
+		if _, err := chromedp.Run(ctx, chromedp.EmulateViewport(size.width, 600)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := chromedp.Run(ctx, chromedp.Navigate(server.URL)); err != nil {
+			t.Fatal(err)
+		}
+		expect("document.querySelectorAll('#printers tr').length === 3 && document.querySelector('#print-selected').disabled")
+		click("#theme-switch input[value=" + size.theme + "] + span")
+		expect("document.documentElement.dataset.appearance === '" + size.theme + "'")
+		click("#printers tr:first-child input")
+		click("#printers tr:nth-child(2) input")
+		click("#print-selected")
+		expect("JSON.stringify([...window.desktopFixture.submissions].sort()) === JSON.stringify(['office','warehouse'])")
+		// 无论任务来自桌面还是网页，都通过同一个 Wails 事件点亮对应打印机。
+		if _, err := chromedp.Run(ctx, chromedp.Evaluate[bool]("window.desktopFixture.receive(['warehouse']); true")); err != nil {
+			t.Fatal(err)
+		}
+		expect("document.querySelectorAll('#printers tr.row-arrival').length === 1 && document.querySelector('#printers tr.row-arrival').textContent.includes('仓库标签打印机')")
+		click("#printers tr:first-child .history-link")
+		expect("document.querySelector('#history-dialog').open && document.querySelectorAll('#jobs details').length === 10")
+		expect("['office-job-01','office-job-10'].every(id => document.querySelector('#jobs').textContent.includes(id)) && !['other-printer','office-job-11'].some(id => document.querySelector('#jobs').textContent.includes(id))")
+		if _, err := chromedp.Run(ctx, chromedp.KeyEvent(kb.Escape)); err != nil {
+			t.Fatal(err)
+		}
+		expect("!document.querySelector('#history-dialog').open")
+		for _, name := range []string{"services", "integration", "dependencies", "updates"} {
+			click("[data-view=" + name + "]")
+			expect("Array.from(document.querySelectorAll('[data-settings-pane]')).filter(p => p.getClientRects().length).map(p => p.dataset.settingsPane).join(',') === '" + name + "'")
+		}
+		click("[data-view=printers]")
+		expect("document.documentElement.scrollWidth <= window.innerWidth && document.querySelector('#printers').getClientRects().length > 0")
+	}
+}

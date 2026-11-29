@@ -1,17 +1,9 @@
 import { Call, Events } from "/wails/runtime.js";
-import { watchPrinterStatus } from "./printer-status.js";
+import { setupPrinterTable } from "./printer-table.js";
 const el = (id) => document.getElementById(id);
 // 版本来自本机安装包，联网检查更新失败时也能显示。
 const showVersion = info => { el("brand-version").textContent = "v" + info.version; };
 Call.ByName("main.Desktop.Settings").then(showVersion).catch(() => {});
-const labels = {
-  queued: "已接单",
-  preparing: "准备页面",
-  submitting: "正在提交",
-  submitted: "已提交系统",
-  failed: "提交前失败",
-  uncertain: "请核对出纸",
-};
 // 接单提示由持久化事件触发。轮询回执、幂等重试和启动时读取历史均不会启动动画。
 const indicator = el("indicator");
 const address = el("address");
@@ -19,94 +11,20 @@ const activityDurationMs = 2600;
 let activityTimer;
 let receiving = false;
 let serviceLabel = "正在连接";
-Events.On("job:received", () => {
-  clearTimeout(activityTimer);
-  receiving = true;
-  indicator.classList.add("receiving");
-  address.textContent = "收到打印任务";
-  activityTimer = setTimeout(() => {
-    receiving = false;
-    indicator.classList.remove("receiving");
-    address.textContent = serviceLabel;
-  }, activityDurationMs);
-});
 function reportError(error) {
   el("error").hidden = false;
   el("error").textContent = String(error?.message || error);
 }
-function node(tag, text, cls) {
-  const n = document.createElement(tag);
-  n.textContent = text;
-  if (cls) n.className = cls;
-  return n;
-}
+const printers = setupPrinterTable((method, ...args) => Call.ByName("main.Desktop." + method, ...args), refresh);
 
-// 动态按钮与静态标题使用同一组本地图标；可访问名称由按钮文字提供。
-function icon(name) {
-  const ns = "http://www.w3.org/2000/svg";
-  const svg = document.createElementNS(ns, "svg");
-  const use = document.createElementNS(ns, "use");
-  svg.setAttribute("class", "icon");
-  svg.setAttribute("aria-hidden", "true");
-  use.setAttribute("href", "./icons.svg#" + name);
-  svg.append(use);
-  return svg;
-}
-
-const clock = new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false });
-const previewJobCount = 5;
-let recentJobs = [];
-let expanded = false;
-const moreJobs = el("more-jobs");
-
-// 展开状态独立于后台刷新；收到新任务时仍按用户当前选择展示。
-function renderJobs() {
-  if (recentJobs.length <= previewJobCount) expanded = false;
-  moreJobs.hidden = recentJobs.length <= previewJobCount;
-  el("more-label").textContent = expanded ? "收起" : "更多";
-  moreJobs.setAttribute("aria-expanded", String(expanded));
-  const visible = expanded ? recentJobs : recentJobs.slice(0, previewJobCount);
-  const list = el("jobs");
-  // 后台轮询会更新状态；按「来源 + 任务号」恢复展开项和键盘焦点。
-  const openKeys = new Set(Array.from(list.querySelectorAll("details[open]"), row => row.dataset.key));
-  const focusKey = document.activeElement.closest("#jobs summary")?.parentElement.dataset.key;
-  let restoreFocus;
-  const jobs = visible.map((job) => {
-    const row = node("details", "", "item");
-    row.dataset.key = JSON.stringify([job.origin, job.id]);
-    row.open = openKeys.has(row.dataset.key);
-    const summary = node("summary", "");
-    const name = node("strong", job.printer);
-    name.title = job.printer;
-    const time = node("time", "");
-    const created = new Date(job.created);
-    if (Number.isFinite(created.getTime())) {
-      time.textContent = clock.format(created);
-      time.dateTime = job.created;
-      time.title = created.toLocaleString();
-    }
-    const status = node("span", labels[job.state] || job.state, "status");
-    status.dataset.state = job.state;
-    summary.append(icon("down"), name, time, status);
-    if (row.dataset.key === focusKey) restoreFocus = summary;
-    const info = node("div", "", "job-detail");
-    info.append(node("div", job.origin + " · " + job.id));
-    if (job.detail) info.append(node("div", job.detail));
-    row.append(summary, info);
-    return row;
-  });
-  el("empty").hidden = jobs.length > 0;
-  list.replaceChildren(...jobs);
-  restoreFocus?.focus({ preventScroll: true });
-}
-moreJobs.onclick = () => {
-  expanded = !expanded;
-  renderJobs();
-};
-
+// 串行读取状态。一次读取期间如有新接单，再取一次，避免旧回执覆盖新记录。
+let reading = false;
+let readAgain = false;
 // 队列名称、来源和错误信息均作为纯文本显示。刷新时只更新变化的记录，避免打断键盘操作。
 let previous = "";
 async function refresh() {
+  if (reading) { readAgain = true; return; }
+  reading = true;
   try {
     const state = await Call.ByName("main.Desktop.State");
     const snapshot = JSON.stringify(state);
@@ -121,9 +39,7 @@ async function refresh() {
     previous = snapshot;
     if (state.queueError) reportError(state.queueError);
     else el("error").hidden = true;
-    if (state.jobs) recentJobs = state.jobs;
-    else if (!state.queueError) recentJobs = [];
-    renderJobs();
+    if (state.jobs || !state.queueError) printers.setJobs(state.jobs || []);
   } catch (error) {
     previous = "";
     clearTimeout(activityTimer);
@@ -132,91 +48,29 @@ async function refresh() {
     serviceLabel = "服务未连接";
     address.textContent = serviceLabel;
     reportError(error);
-  }
-}
-// 每一行固定绑定自己的队列 ID。刷新和提交期间锁定相应操作，防止选错队列或重复接单。
-const refreshButton = el("refresh-printers");
-const receipt = el("test-receipt");
-let indicators = new Map();
-const refreshConnections = watchPrinterStatus(
-  () => Call.ByName("main.Desktop.PrinterStatuses"),
-  statuses => {
-    for (const [id, indicator] of indicators) {
-      const printer = statuses.get(id);
-      indicator.textContent = printer?.statusLabel || "未知";
-      indicator.dataset.state = printer?.status || "unknown";
-    }
-  },
-  () => indicators.size > 0 && !home.hidden,
-);
-async function loadPrinters() {
-  refreshButton.disabled = true;
-  const list = el("printers");
-  const notice = el("printer-notice");
-  el("printer-count").textContent = "";
-  notice.textContent = "正在查找打印机…";
-  try {
-    const printers = await Call.ByName("main.Desktop.Printers");
-    indicators = new Map();
-    const rows = printers.map(({ id, name }, index) => {
-      const row = node("li", "", "printer-row");
-      const button = node("button", "打印测试页");
-      button.prepend(icon("printer"));
-      button.type = "button";
-      button.title = "一页四语测试：5、7.5、10.5 pt，含 20 mm 标尺";
-      button.setAttribute("aria-label", "向 " + name + " 打印测试页");
-      button.onclick = async (event) => {
-        if (button.disabled || event.detail > 1) return;
-        button.disabled = true;
-        try {
-          const job = await Call.ByName("main.Desktop.PrintTestPage", id);
-          receipt.textContent = "已接收测试页，目标打印机为 " + job.printer + "。";
-          await refresh();
-        } catch (error) {
-          receipt.textContent = String(error?.message || error);
-        } finally {
-          button.disabled = false;
-        }
-      };
-      const connection = node("span", "未知", "printer-state");
-      indicators.set(id, connection);
-      row.append(node("span", String(index + 1), "printer-number"), node("span", name), connection, button);
-      return row;
-    });
-    list.replaceChildren(...rows);
-    el("printer-count").textContent = rows.length ? rows.length + " 台" : "";
-    refreshConnections();
-    notice.textContent = rows.length
-      ? ""
-      : "未发现打印机。请先在系统中添加打印机，然后刷新列表。";
-  } catch (error) {
-    indicators.clear();
-    list.replaceChildren();
-    notice.textContent = "读取打印机失败：" + String(error?.message || error);
   } finally {
-    refreshButton.disabled = false;
+    reading = false;
+    if (readAgain) { readAgain = false; refreshIfVisible(); }
   }
 }
-// 设置使用独立查询。端口占用或数据库启动失败时也可以看到地址、版本和错误原因。
-const settings = el("settings-page");
-const home = el("home-page");
-const settingsButton = el("settings-button");
-const backButton = el("back-home");
-let homeScroll = 0;
 
-// 两个页面保留各自的 DOM；返回时恢复列表的滚动位置、展开项和键盘焦点。
-function goHome() {
-  settings.hidden = true;
-  home.hidden = false;
-  refreshConnections();
-  settingsButton.hidden = false;
-  window.scrollTo(0, homeScroll);
-  settingsButton.focus({ preventScroll: true });
+const home = el("home-page");
+const settings = el("settings-page");
+const navButtons = document.querySelectorAll("button[data-view]");
+const panes = document.querySelectorAll("[data-settings-pane]");
+function navigate(view) {
+  const isHome = view === "printers";
+  home.hidden = !isHome;
+  settings.hidden = isHome;
+  for (const button of navButtons) {
+    if (button.dataset.view === view) button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
+  }
+  for (const pane of panes) pane.hidden = pane.dataset.settingsPane !== view;
+  if (isHome) printers.refreshConnections();
+  else loadSettings();
 }
-backButton.onclick = goHome;
-document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && !settings.hidden) goHome();
-});
+for (const button of navButtons) button.onclick = () => navigate(button.dataset.view);
 const openDemo = el("open-demo");
 function showQueueBackup(path) {
   el("queue-backup").hidden = !path;
@@ -234,13 +88,7 @@ el("backup-queue").onclick = async () => {
     button.disabled = false;
   }
 };
-settingsButton.onclick = async () => {
-  homeScroll = window.scrollY;
-  home.hidden = true;
-  settingsButton.hidden = true;
-  settings.hidden = false;
-  window.scrollTo(0, 0);
-  backButton.focus({ preventScroll: true });
+async function loadSettings() {
   openDemo.disabled = true;
   el("integration-download").disabled = true;
   el("settings-error").textContent = "";
@@ -264,7 +112,7 @@ settingsButton.onclick = async () => {
   } catch (error) {
     el("settings-error").textContent = String(error?.message || error);
   }
-};
+}
 // 按框架展示下载包里的同一份源码，切换时忽略旧请求，避免标题与代码错位。
 const integrationKind = el("integration-kind");
 const integrationSteps = {
@@ -337,9 +185,21 @@ el("open-release").onclick = async () => {
     updateResult.textContent = String(error?.message || error);
   }
 };
+Events.On("job:received", event => {
+  printers.pulse(event.data?.printers || []);
+  refreshIfVisible();
+  clearTimeout(activityTimer);
+  receiving = true;
+  indicator.classList.add("receiving");
+  address.textContent = "收到打印任务";
+  activityTimer = setTimeout(() => {
+    receiving = false;
+    indicator.classList.remove("receiving");
+    address.textContent = serviceLabel;
+  }, activityDurationMs);
+});
 checkUpdate();
-refreshButton.onclick = loadPrinters;
-loadPrinters();
+printers.loadPrinters();
 await refresh();
 // 窗口收起后由 Go 调度器继续打印，界面恢复可见时立即读取最新回执。
 function refreshIfVisible() {

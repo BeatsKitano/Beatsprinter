@@ -187,6 +187,7 @@ func (a *API) dispatch(r *http.Request, origin string) (int, any, error) {
 
 // 准备失败或提交结果未知时，路径及驱动诊断只保留在桌面任务详情内。
 func browserReceipt(job Job) Job {
+	job.AcceptedAt = time.Time{} // 重试接单时间仅在本机控制台展示。
 	switch job.State {
 	case failed:
 		job.Detail = "打印准备失败，详情请查看助手中的任务记录"

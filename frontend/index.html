@@ -11,111 +11,132 @@
     <script src="./theme.js"></script>
     <link rel="stylesheet" href="./style.css" />
   </head>
-  <body>
-    <header>
+  <body class="desktop">
+    <aside class="sidebar" aria-label="控制台导航">
       <div class="brand">
-        <img src="./icon.png" alt="" width="32" height="32" /><strong>Beatsprinter</strong><small id="brand-version" aria-label="当前版本"></small>
+        <span class="app-icon"><img src="./icon.png" alt="" width="33" height="33"></span>
+        <div><strong>Beatsprinter</strong><small id="brand-version" aria-label="当前版本"></small></div>
       </div>
-      <div class="toolbar">
+      <nav>
+        <div class="nav-group" role="group" aria-labelledby="devices-nav">
+          <h2 id="devices-nav">工作区</h2>
+          <button type="button" data-view="printers" title="打印机" aria-label="打印机" aria-controls="home-page" aria-current="page"><svg class="icon" aria-hidden="true"><use href="./icons.svg#printer"></use></svg><span>打印机</span></button>
+        </div>
+        <div class="nav-group" role="group" aria-labelledby="settings-nav">
+          <h2 id="settings-nav">设置</h2>
+          <button type="button" data-view="services" title="本地服务" aria-label="本地服务" aria-controls="pane-services"><svg class="icon" aria-hidden="true"><use href="./icons.svg#service"></use></svg><span>本地服务</span></button>
+          <button type="button" data-view="integration" title="网页集成" aria-label="网页集成" aria-controls="pane-integration"><svg class="icon" aria-hidden="true"><use href="./icons.svg#web"></use></svg><span>网页集成</span></button>
+          <button type="button" data-view="dependencies" title="运行依赖" aria-label="运行依赖" aria-controls="pane-dependencies"><svg class="icon" aria-hidden="true"><use href="./icons.svg#layers"></use></svg><span>运行依赖</span></button>
+          <button type="button" data-view="updates" title="软件更新" aria-label="软件更新" aria-controls="pane-updates"><svg class="icon" aria-hidden="true"><use href="./icons.svg#update"></use></svg><span>软件更新</span><small id="update-badge" hidden>有新版</small></button>
+        </div>
+      </nav>
+    </aside>
+    <div class="workspace">
+      <header class="toolbar">
+        <div class="service" role="status"><i id="indicator"></i><span id="address">正在连接</span></div>
         <fieldset id="theme-switch">
           <legend class="sr-only">外观主题</legend>
           <label title="白天"><input type="radio" name="theme" aria-label="白天" value="light"><span><svg class="icon" aria-hidden="true"><use href="./icons.svg#sun"></use></svg></span></label>
           <label title="夜间"><input type="radio" name="theme" aria-label="夜间" value="dark"><span><svg class="icon" aria-hidden="true"><use href="./icons.svg#moon"></use></svg></span></label>
           <label title="系统"><input type="radio" name="theme" aria-label="系统" value="system" checked><span><svg class="icon" aria-hidden="true"><use href="./icons.svg#system"></use></svg></span></label>
         </fieldset>
-        <div class="service" role="status">
-          <i id="indicator"></i><span id="address">正在连接</span>
-        </div>
-        <button id="settings-button" type="button" aria-controls="settings-page"><svg class="icon" aria-hidden="true"><use href="./icons.svg#settings"></use></svg>设置<span id="update-badge" hidden>有新版</span></button>
-      </div>
-    </header>
-    <main id="settings-page" aria-labelledby="settings-title" hidden>
-      <div class="settings-navigation">
-        <button id="back-home" type="button"><svg class="icon" aria-hidden="true"><use href="./icons.svg#back"></use></svg>返回</button>
-        <h1 id="settings-title"><svg class="icon" aria-hidden="true"><use href="./icons.svg#settings"></use></svg>设置</h1>
-      </div>
-      <section class="panel" aria-labelledby="services-title">
-        <div class="section-heading">
-          <h2 id="services-title"><svg class="icon" aria-hidden="true"><use href="./icons.svg#service"></use></svg>本地服务</h2>
-          <button id="open-demo" class="primary" type="button" disabled><svg class="icon" aria-hidden="true"><use href="./icons.svg#web"></use></svg>网页测试</button>
-        </div>
-        <dl>
-          <dt>HTTP 打印接口</dt><dd id="settings-api"></dd>
-          <dt>WebSocket</dt><dd id="settings-ws"></dd>
-          <dt>网页 Demo</dt><dd id="settings-demo"></dd>
-          <dt>任务队列</dt><dd id="settings-queue"></dd>
-          <dt>队列文件</dt><dd id="settings-db"></dd>
-        </dl>
-        <details id="queue-recovery" hidden><summary>重建损坏的队列</summary>
-          <p>原队列会完整备份。退出并重新打开助手后将使用空队列。请先核对旧任务的出纸情况。</p>
-          <button id="backup-queue" type="button"><svg class="icon" aria-hidden="true"><use href="./icons.svg#jobs"></use></svg>备份原文件并重建</button>
-        </details>
-        <p id="queue-backup" role="status" hidden></p>
-        <p id="settings-error" role="alert"></p>
-      </section>
-      <section class="panel" aria-labelledby="integration-title">
-        <div class="section-heading">
-          <h2 id="integration-title"><svg class="icon" aria-hidden="true"><use href="./icons.svg#web"></use></svg>网页集成说明</h2>
-          <button id="integration-download" type="button" disabled><svg class="icon" aria-hidden="true"><use href="./icons.svg#down"></use></svg>下载示例</button>
-        </div>
-        <ol class="integration-steps">
-          <li><strong>连接助手</strong>　让用户在安装了打印机驱动的电脑上打开 Beatsprinter。浏览器询问本地网络权限时选择允许。</li>
-          <li><strong>选择打印机</strong>　解压示例并部署到网站目录，打开其中的 index.html 即可试用。接入自己的页面时，可以选用 TypeScript、React、Vue 或原生 JavaScript。SDK 默认通过 HTTP 打印并订阅 WS 状态。创建客户端时可用 transport 选择 http 或 ws；网页测试可直接切换。</li>
-          <li><strong>提交和查询</strong>　使用所选打印机的 ID、文档和毫米尺寸提交，每次 1–100 份。保留任务号，结果不确定时先查询回执。</li>
-        </ol>
-        <div class="integration-code">
-          <label for="integration-kind">接入方式</label>
-          <select id="integration-kind">
-            <option value="ts" selected>TypeScript</option>
-            <option value="react">React · TSX</option>
-            <option value="vue">Vue 3 · TypeScript</option>
-            <option value="js">原生 JavaScript</option>
-          </select>
-          <p id="integration-instructions"></p>
-          <details id="integration-details"><summary><svg class="icon" aria-hidden="true"><use href="./icons.svg#down"></use></svg>查看接入代码</summary>
-            <pre><code id="integration-source"></code></pre>
-          </details>
-        </div>
-        <p id="integration-error" role="alert"></p>
-      </section>
-      <section class="panel" aria-labelledby="dependencies-title">
-        <div class="section-heading"><h2 id="dependencies-title"><svg class="icon" aria-hidden="true"><use href="./icons.svg#layers"></use></svg>运行依赖</h2></div>
-        <dl>
-          <dt>打印后端</dt><dd id="settings-backend"></dd>
-          <dt>桌面界面</dt><dd id="settings-webview"></dd>
-          <dt>文档渲染</dt><dd>PDF 使用内置引擎。SVG 和 PNG 需要本机安装 Chrome 或 Edge。</dd>
-          <dt>内置组件</dt><dd id="settings-components"></dd>
-        </dl>
-      </section>
-      <section class="panel" aria-labelledby="version-title">
-        <div class="section-heading"><h2 id="version-title"><svg class="icon" aria-hidden="true"><use href="./icons.svg#info"></use></svg>软件更新</h2><button id="check-update" type="button"><svg class="icon" aria-hidden="true"><use href="./icons.svg#refresh"></use></svg>检查更新</button></div>
-        <div class="version-notes"><strong id="settings-version"></strong></div>
-        <div class="update-row"><p id="update-result" role="status"></p><button id="open-release" type="button" class="primary" hidden><svg class="icon" aria-hidden="true"><use href="./icons.svg#web"></use></svg>下载新版本</button></div>
-      </section>
-    </main>
-    <main id="home-page">
-      <section class="panel" aria-labelledby="printer-title">
+      </header>
+      <main id="home-page" aria-labelledby="printer-title">
         <div class="section-heading">
           <div class="printer-heading"><h1 id="printer-title"><svg class="icon" aria-hidden="true"><use href="./icons.svg#printer"></use></svg>打印机</h1><span id="printer-count"></span></div>
-          <button id="refresh-printers" type="button"><svg class="icon" aria-hidden="true"><use href="./icons.svg#refresh"></use></svg>刷新列表</button>
+          <div class="commands">
+            <button id="refresh-printers" type="button" title="刷新列表" aria-label="刷新列表"><svg class="icon" aria-hidden="true"><use href="./icons.svg#refresh"></use></svg><span>刷新列表</span></button>
+            <button id="print-selected" class="primary" type="button" disabled><svg class="icon" aria-hidden="true"><use href="./icons.svg#printer"></use></svg><span id="print-selected-label">打印测试页</span></button>
+          </div>
         </div>
-        <p id="printer-notice" role="status">正在查找打印机…</p>
-        <ol id="printers" aria-label="打印机列表"></ol>
+        <div class="panel device-list">
+          <table aria-labelledby="printer-title">
+            <colgroup><col class="select-col"><col><col class="status-col"><col class="history-col"></colgroup>
+            <thead><tr><th scope="col"><span class="sr-only">选择</span></th><th scope="col">打印机名称</th><th scope="col">状态</th><th scope="col">最近任务</th></tr></thead>
+            <tbody id="printers"></tbody>
+          </table>
+          <p id="printer-notice" role="status">正在查找打印机…</p>
+        </div>
         <p id="test-receipt" role="status"></p>
-      </section>
-      <section class="panel" aria-labelledby="jobs-title">
+        <p id="error" role="alert" hidden></p>
+      </main>
+      <main id="settings-page" aria-label="设置" hidden>
+      <section id="pane-services" data-settings-pane="services" aria-labelledby="services-title" hidden>
         <div class="section-heading">
-          <h2 id="jobs-title"><svg class="icon" aria-hidden="true"><use href="./icons.svg#jobs"></use></svg>打印任务</h2>
-          <button id="more-jobs" type="button" aria-controls="jobs" aria-expanded="false" hidden><svg class="icon" aria-hidden="true"><use href="./icons.svg#down"></use></svg><span id="more-label">更多</span></button>
+          <h1 id="services-title"><svg class="icon" aria-hidden="true"><use href="./icons.svg#service"></use></svg>本地服务</h1>
+          <button id="open-demo" class="primary" type="button" disabled><svg class="icon" aria-hidden="true"><use href="./icons.svg#web"></use></svg>网页测试</button>
         </div>
-      <section id="empty" hidden>
-        <h2><svg class="icon" aria-hidden="true"><use href="./icons.svg#jobs"></use></svg>暂无打印任务</h2>
-        <p>从上方打印测试页，或从网页提交打印。</p>
+        <div class="panel settings-content">
+          <dl>
+            <dt>HTTP 打印接口</dt><dd id="settings-api"></dd>
+            <dt>WebSocket</dt><dd id="settings-ws"></dd>
+            <dt>网页 Demo</dt><dd id="settings-demo"></dd>
+            <dt>任务队列</dt><dd id="settings-queue"></dd>
+            <dt>队列文件</dt><dd id="settings-db"></dd>
+          </dl>
+          <details id="queue-recovery" hidden><summary>重建损坏的队列</summary>
+            <p>原队列会完整备份。退出并重新打开助手后将使用空队列。请先核对旧任务的出纸情况。</p>
+            <button id="backup-queue" type="button"><svg class="icon" aria-hidden="true"><use href="./icons.svg#jobs"></use></svg>备份原文件并重建</button>
+          </details>
+          <p id="queue-backup" role="status" hidden></p>
+        </div>
       </section>
-      <div id="jobs" aria-live="polite"></div>
+      <section id="pane-integration" data-settings-pane="integration" aria-labelledby="integration-title" hidden>
+        <div class="section-heading">
+          <h1 id="integration-title"><svg class="icon" aria-hidden="true"><use href="./icons.svg#web"></use></svg>网页集成说明</h1>
+          <button id="integration-download" type="button" disabled><svg class="icon" aria-hidden="true"><use href="./icons.svg#down"></use></svg>下载示例</button>
+        </div>
+        <div class="panel settings-content">
+          <ol class="integration-steps">
+            <li><strong>连接助手</strong>　让用户在安装了打印机驱动的电脑上打开 Beatsprinter。浏览器询问本地网络权限时选择允许。</li>
+            <li><strong>选择打印机</strong>　解压示例并部署到网站目录，打开其中的 index.html 即可试用。接入自己的页面时，可以选用 TypeScript、React、Vue 或原生 JavaScript。SDK 默认通过 HTTP 打印并订阅 WS 状态。创建客户端时可用 transport 选择 http 或 ws；网页测试可直接切换。</li>
+            <li><strong>提交和查询</strong>　使用所选打印机的 ID、文档和毫米尺寸提交，每次 1–100 份。保留任务号，结果不确定时先查询回执。</li>
+          </ol>
+          <div class="integration-code">
+            <label for="integration-kind">接入方式</label>
+            <select id="integration-kind">
+              <option value="ts" selected>TypeScript</option>
+              <option value="react">React · TSX</option>
+              <option value="vue">Vue 3 · TypeScript</option>
+              <option value="js">原生 JavaScript</option>
+            </select>
+            <p id="integration-instructions"></p>
+            <details id="integration-details"><summary><svg class="icon" aria-hidden="true"><use href="./icons.svg#down"></use></svg>查看接入代码</summary>
+              <pre><code id="integration-source"></code></pre>
+            </details>
+          </div>
+          <p id="integration-error" role="alert"></p>
+        </div>
       </section>
-      <p id="error" role="alert" hidden></p>
-    </main>
+      <section id="pane-dependencies" data-settings-pane="dependencies" aria-labelledby="dependencies-title" hidden>
+        <div class="section-heading"><h1 id="dependencies-title"><svg class="icon" aria-hidden="true"><use href="./icons.svg#layers"></use></svg>运行依赖</h1></div>
+        <div class="panel settings-content">
+          <dl>
+            <dt>打印后端</dt><dd id="settings-backend"></dd>
+            <dt>桌面界面</dt><dd id="settings-webview"></dd>
+            <dt>文档渲染</dt><dd>PDF 使用内置引擎。SVG 和 PNG 需要本机安装 Chrome 或 Edge。</dd>
+            <dt>内置组件</dt><dd id="settings-components"></dd>
+          </dl>
+        </div>
+      </section>
+      <section id="pane-updates" data-settings-pane="updates" aria-labelledby="version-title" hidden>
+        <div class="section-heading"><h1 id="version-title"><svg class="icon" aria-hidden="true"><use href="./icons.svg#info"></use></svg>软件更新</h1><button id="check-update" type="button"><svg class="icon" aria-hidden="true"><use href="./icons.svg#refresh"></use></svg>检查更新</button></div>
+        <div class="panel settings-content">
+          <div class="version-notes"><strong id="settings-version"></strong></div>
+          <div class="update-row"><p id="update-result" role="status"></p><button id="open-release" type="button" class="primary" hidden><svg class="icon" aria-hidden="true"><use href="./icons.svg#web"></use></svg>下载新版本</button></div>
+        </div>
+      </section>
+        <p id="settings-error" role="alert"></p>
+      </main>
+    </div>
+    <dialog id="history-dialog" aria-labelledby="history-title" aria-describedby="history-printer">
+      <div class="dialog-heading">
+        <div><h2 id="history-title"><svg class="icon" aria-hidden="true"><use href="./icons.svg#jobs"></use></svg>最近打印记录</h2><p id="history-printer"></p></div>
+        <button id="history-close" type="button" autofocus aria-label="关闭打印记录" title="关闭"><svg class="icon" aria-hidden="true"><use href="./icons.svg#close"></use></svg></button>
+      </div>
+      <div id="jobs"></div>
+      <p id="history-empty">暂无打印记录</p>
+    </dialog>
     <script type="module" src="./app.js"></script>
   </body>
 </html>

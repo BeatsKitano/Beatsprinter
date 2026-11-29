@@ -43,7 +43,7 @@ func badgedTrayIcon(original []byte) ([]byte, error) {
 }
 
 // 集中消费接单事件，所有换图都在同一个协程按序执行。空闲时没有轮询或活动计时器。
-func showJobActivity(ctx context.Context, arrivals <-chan struct{}, notify func(), setBadge func(bool)) {
+func showJobActivity(ctx context.Context, arrivals <-chan []string, notify func([]string), setBadge func(bool)) {
 	const phaseDuration = 650 * time.Millisecond
 	const phases = 3 // 已点亮后依次熄灭、点亮、熄灭。
 	var tick <-chan time.Time
@@ -58,8 +58,8 @@ func showJobActivity(ctx context.Context, arrivals <-chan struct{}, notify func(
 		select {
 		case <-ctx.Done():
 			return
-		case <-arrivals:
-			notify()
+		case printers := <-arrivals:
+			notify(printers)
 			setBadge(true)
 			remaining = phases
 			if timer == nil {
@@ -92,7 +92,7 @@ func newTrayActivity() *trayActivity {
 	ctx, cancel := context.WithCancel(context.Background())
 	return &trayActivity{ctx: ctx, cancel: cancel, done: make(chan struct{})}
 }
-func (a *trayActivity) start(arrivals <-chan struct{}, notify func(), badge func(bool)) {
+func (a *trayActivity) start(arrivals <-chan []string, notify func([]string), badge func(bool)) {
 	// 只异步投递绘制，防止 UI 线程执行退出钩子时与同步 SetIcon 互相等待。
 	onUI := func(f func()) {
 		application.InvokeAsync(func() {
@@ -104,7 +104,11 @@ func (a *trayActivity) start(arrivals <-chan struct{}, notify func(), badge func
 	a.once.Do(func() {
 		go func() {
 			defer close(a.done)
-			showJobActivity(a.ctx, arrivals, func() { onUI(notify) }, func(active bool) { onUI(func() { badge(active) }) })
+			showJobActivity(a.ctx, arrivals, func(printers []string) {
+				onUI(func() { notify(printers) })
+			}, func(active bool) {
+				onUI(func() { badge(active) })
+			})
 		}()
 	})
 }

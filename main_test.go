@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -74,13 +75,13 @@ func TestDesktopPrintTestPage(t *testing.T) {
 func TestActivityReturnsToIdle(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	arrivals := make(chan struct{}, 1)
+	arrivals := make(chan []string, 1)
 	badges := make(chan bool, 8)
-	notifications := make(chan struct{}, 2)
+	notifications := make(chan []string, 2)
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		showJobActivity(ctx, arrivals, func() { notifications <- struct{}{} }, func(active bool) { badges <- active })
+		showJobActivity(ctx, arrivals, func(printers []string) { notifications <- printers }, func(active bool) { badges <- active })
 	}()
 	expect := func(want bool) {
 		t.Helper()
@@ -93,14 +94,17 @@ func TestActivityReturnsToIdle(t *testing.T) {
 			t.Fatal("托盘未更新")
 		}
 	}
-	for range 2 {
-		arrivals <- struct{}{}
+	for _, queues := range [][]string{{"甲", "乙"}, {"丙"}} {
+		arrivals <- queues
 		expect(true)
+		if got := <-notifications; !slices.Equal(got, queues) {
+			t.Fatalf("通知队列 %v，预期 %v", got, queues)
+		}
 		expect(false)
 	}
 	expect(true)
 	expect(false)
-	if len(notifications) != 2 {
+	if len(notifications) != 0 {
 		t.Fatal("提示数与新任务数不一致")
 	}
 	cancel()

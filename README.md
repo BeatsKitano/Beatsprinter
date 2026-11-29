@@ -12,15 +12,15 @@ Beatsprinter 是一款独立的开源浏览器打印助手。网站把 PDF、SVG
 
 ### 图解：从安装到第一张打印任务
 
-**1. 打开助手，找到要使用的打印机。** 名称旁是当前安装版本。列表显示系统里配置的打印机及其连接提示。以下截图使用示例设备名称。
+**1. 勾选打印机，点右上角「打印测试页」。** 每台勾选的设备各收到一张测试页。点击「最近任务」列的时间可查看这台打印机的记录。图中设备和任务均为示例。
 
-![桌面首页显示 v0.1.15 和三台示例打印机，分别为在线、离线、未知](docs/images/desktop-printers.png)
+![桌面打印机表格显示勾选框、在线状态和最近任务时间，右上角可打印测试页](docs/images/desktop-printers.png)
 
-**2. 打开「设置 → 网页集成说明」。** 默认示例是 TypeScript；也可选择 React、Vue 或原生 JavaScript。「下载示例」会把 SDK、类型声明、组件和样张保存为 ZIP。
+**2. 在侧栏打开「网页集成」。** 默认示例是 TypeScript；也可选择 React、Vue 或原生 JavaScript。「下载示例」会把 SDK、类型声明、组件和样张保存为 ZIP。
 
 ![网页集成说明提供下载示例按钮、接入步骤与默认选中的 TypeScript](docs/images/integration-settings.png)
 
-**3. 在设置中点「网页测试」。** 选择通信方式、打印机、测试内容和张数，点「打印标签」。随后点「查询上次任务」查看回执。即使显示未知，也可以按所选打印机提交。
+**3. 在侧栏打开「本地服务」，点「网页测试」。** 选择通信方式、打印机、测试内容和张数，点「打印标签」。随后点「查询上次任务」查看回执。即使显示未知，也可以按所选打印机提交。
 
 ![网页测试显示打印机选择、份数、打印和查询上次任务按钮](docs/images/browser-print.png)
 
@@ -116,18 +116,22 @@ Wails 3.1 的 YAML 构建需要此开关，成功后可在构建日志的 Output
 
 ### 在助手中识别打印机和试打
 
-打开桌面窗口即可看到系统发现的队列。更换或添加打印机后点击「刷新列表」。点击目标队列右侧的「打印测试页」会提交一份内置 PDF，包含中文、英文、日文、法文四行样本，每行依次印 5、7.5、10.5 pt（五号），另有 20 mm 标尺，无需打开浏览器。打印机列表按顺序编号。列表可见时在每次查询结束 5 秒后自动刷新连接提示，返回列表时立即查询。USB 可按设备身份核对，网络发现或共享服务只代表服务可见，驱动缺乏证据时显示「状态未知」。状态只做提示，任何状态均可选择和打印。新任务接单后，窗口和托盘会短暂显示蓝点，网页测试会跟随系统明暗外观。点开单条任务可查看来源、任务号和完整回执。下方「打印任务」默认显示最近 5 条，可点击「更多」查看至多 100 条。本地最多保留 100 条任务，包括进行中的任务；优先清理最早的终态回执。回执清理后，原去重期内（终态起 30 天）同号重试返回 HTTP 410，防止重复出纸。驱动纸型优先，60 × 40 mm 是测试内容尺寸。
+在侧栏选择「打印机」，勾选一台或多台设备，再点右上角的「打印测试页」。每台选中设备各收到一份四语 PDF，含中文、英文、日文、法文的 5、7.5、10.5 pt 字样及 20 mm 标尺。样张内容尺寸为 60 × 40 mm，输出纸型由驱动决定。安装或更换打印机后可刷新列表。
+
+列表可见时，连接提示在每次查询结束 5 秒后刷新。USB 设备可按身份核对，驱动信息不足时显示「未知」。在线、离线和未知均可勾选。接收新任务时，对应打印机行短暂亮起，窗口和托盘也会显示蓝点。
+
+点击某台打印机的「最近任务」时间可打开该设备最多 10 条记录，按接单顺序倒序查看。展开记录可看到来源、任务号和回执。助手整体保留最近 100 条任务，优先清理最早的终态回执。终态起 30 天的去重期内，已清理的任务同号重试会返回 HTTP 410。
 
 启动时会向 GitHub 查询本项目的最新正式版本。在「设置 → 软件更新 → 检查更新」可随时重新检测，有新版时可打开 GitHub 下载页。更新检查使用公开 API，无需登录。
 
 ### 从浏览器打印第一张标签
 
-1. 打开助手右上角「设置 → 网页测试」，设置在主窗口内打开，点击「返回」可回到列表。选择「网页测试」后默认浏览器会打开本机示例，无需 Node.js。
+1. 在助手侧栏选择「本地服务 → 网页测试」，默认浏览器会打开本机示例，无需 Node.js。点击侧栏「打印机」可回到列表。
 2. 设置中可查看服务状态、地址、端口、依赖和版本说明。打印 API 监听回环端口 17861，Demo 默认 17862，被占用时显示实际分配的端口。
 3. 选择系统打印队列和四语 PDF 或 SVG，输入 1–100 的整数（默认 1），点击「打印标签」。点击「查询上次任务」可读取同一任务的回执。
-4. 在助手中查看任务状态。若显示“请核对出纸”，先查看实物和系统队列，再决定是否补打。
+4. 点击打印机行的「最近任务」查看回执。若显示“请核对出纸”，先查看实物和系统队列，再决定是否补打。
 
-打开「设置 → 网页集成说明 → 下载示例」，将 ZIP 解压并部署到网站的同一目录，通过 HTTP(S) 打开 index.html。复用其中的 `bindPrinterSelect(client, select)`，调用 `refresh()` 后即可按名称选择打印机并持续看到在线、离线或未知。组件卸载时调用 `dispose()`。
+打开侧栏「网页集成 → 下载示例」，将 ZIP 解压并部署到网站的同一目录，通过 HTTP(S) 打开 index.html。复用其中的 `bindPrinterSelect(client, select)`，调用 `refresh()` 后即可按名称选择打印机并持续看到在线、离线或未知。组件卸载时调用 `dispose()`。
 
 业务网站可直接导入 [浏览器 SDK](sdk/client.js)，集成方式见[完整示例](examples/demo.js)。**开放访问。** 助手运行期间，任何能连接本机服务的 HTTP/HTTPS 网站均可列出打印机并提交任务，无需在助手中配对或登记。浏览器和企业策略可能提示授权或阻止本地网络请求。业务网站应在目标浏览器验证连接，正式部署优先使用 HTTPS。
 
@@ -186,15 +190,15 @@ Starting with v0.1.8, each release on [GitHub Releases](https://github.com/Beats
 
 ### Illustrated quick start
 
-1. Open the desktop assistant and find the intended printer. The installed version appears beside the Beatsprinter name. The screenshots use sample devices.
+1. Select one or more printers, then click **打印测试页** (Print test page) in the upper-right corner to send one page to each. Click a time in **最近任务** (Latest job) for that printer’s history. The screenshots use sample devices and jobs.
 
-   ![Desktop printer list with installed version and online, offline and unknown status hints](docs/images/desktop-printers.png)
+   ![Desktop printer list with checkboxes, connection hints, and latest job times](docs/images/desktop-printers.png)
 
-2. Open **Settings → 网页集成说明** (Web integration). Choose TypeScript, React, Vue or JavaScript, then **下载示例** (Download example) to get the SDK, typed examples and sample PDF.
+2. In the sidebar, choose **网页集成** (Web integration). Choose TypeScript, React, Vue or JavaScript, then **下载示例** (Download example) to get the SDK, typed examples and sample PDF.
 
    ![Integration settings showing the download button and the TypeScript-first selector](docs/images/integration-settings.png)
 
-3. Choose **网页测试** (Web test), select a printer, choose the document and copy count, then click **打印标签** (Print). Use **查询上次任务** to check the receipt.
+3. Open **本地服务 → 网页测试** (Local service → Web test), select a printer, choose the document and copy count, then click **打印标签** (Print). Use **查询上次任务** to check the receipt.
 
    ![Browser demo with printer, document, copies, print button and receipt lookup](docs/images/browser-print.png)
 
@@ -224,18 +228,22 @@ Closing the window keeps the assistant running and processing print jobs. On mac
 
 ### Find printers and print a test page
 
-Open the desktop app to see the queues discovered by the operating system. Refresh the list after adding or changing printers. Click **打印测试页** (Print test page) beside the intended queue to submit one built-in PDF with Chinese, English, Japanese and French samples at 5, 7.5 and 10.5 pt, plus a 20 mm ruler. Printers are numbered. While the list is visible, connection hints refresh five seconds after each check completes and immediately when the list becomes visible again. USB identity can confirm attachment. Network and shared service discovery alone cannot confirm a physical device is ready. Inconclusive status is shown as unknown. These hints do not affect selection or printing. A blue dot briefly pulses in the window and system tray when a new job is accepted. The web demo follows the system appearance. Select a job to expand its source, ID and receipt. The job list shows the latest five receipts; choose **更多** (More) to see up to 100. Storage is capped at 100 jobs, preserving active work and evicting the oldest terminal receipts. Within the 30-day deduplication window, retrying an evicted job returns HTTP 410 and does not print again. The test artwork is 60 × 40 mm and uses the driver-selected stock. This action works without opening a browser.
+Choose **打印机** (Printers) in the sidebar, select one or more devices and click **打印测试页** (Print test page) in the toolbar. Each selected device receives one PDF with Chinese, English, Japanese and French samples at 5, 7.5 and 10.5 pt and a 20 mm ruler. The test artwork is 60 × 40 mm and uses the driver-selected stock. Refresh the list after adding or changing printers.
+
+Connection hints refresh five seconds after each check while the list is visible. A USB identity can confirm attachment. Where the driver provides insufficient evidence, the state is unknown. Printers in any state can be selected. When the assistant accepts a job, the corresponding printer row briefly lights up and the window and tray show a blue activity dot.
+
+Click the **最近任务** (Latest job) time to see up to ten of that printer’s most recently accepted jobs. Expand a record for its origin, ID and receipt. The assistant retains up to 100 jobs across all printers, preserving active work and evicting the oldest terminal receipts first. Within the 30-day deduplication window, retrying an evicted job returns HTTP 410.
 
 At startup, Beatsprinter checks the latest stable GitHub Release. Use **Settings → Software update → Check for updates** to check again and open the release page when an update is available. No account is required.
 
 ### Print from a browser
 
-1. Open **设置 → 网页测试** (Settings → Web test) to launch the bundled demo in your default browser. Settings opens in the main window. Choose **返回** (Back) to return to your list. No Node.js installation is required.
+1. Open **本地服务 → 网页测试** (Local service → Web test) in the sidebar to launch the demo in your default browser. Choose **打印机** (Printers) to return to the list. No Node.js installation is required.
 2. Settings shows the running services, ports, dependencies and release notes. The API listens on loopback port 17861. The demo prefers port 17862 and displays its assigned port if that port is busy.
 3. Choose an installed queue and the multilingual PDF or SVG sample. Enter 1–100 labels (default 1) and click **打印标签** (Print labels). The selected copies are submitted as a single job. Use the lookup button to check its receipt.
-4. Check the job in the desktop app. If its outcome is uncertain, check the physical output and OS queue before deciding whether to reprint.
+4. Click the printer’s latest job time in the desktop app to check the receipt. If its outcome is uncertain, check the physical output and OS queue before deciding whether to reprint.
 
-In Settings, open **网页集成说明** (Web integration) and choose **下载示例** (Download example). Extract the ZIP to a directory on your website and serve index.html over HTTP(S). Use `bindPrinterSelect(client, select)` and call `refresh()` to show printer names with automatically updated online, offline or unknown hints. Call `dispose()` when unmounting.
+In the sidebar, open **网页集成** (Web integration) and choose **下载示例** (Download example). Extract the ZIP to a directory on your website and serve index.html over HTTP(S). Use `bindPrinterSelect(client, select)` and call `refresh()` to show printer names with automatically updated online, offline or unknown hints. Call `dispose()` when unmounting.
 
 Integrate the [browser SDK](sdk/client.js) using the [working example](examples/demo.js). **Open access.** Any HTTP or HTTPS site that can reach the running assistant may enumerate printers and submit jobs without registering or pairing. A browser or enterprise policy may prompt for or block local network access. Use HTTPS for production sites and verify the connection in your target browsers.
 

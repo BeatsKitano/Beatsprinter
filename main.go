@@ -220,7 +220,9 @@ func run() error {
 			return err
 		}
 		// 原生托盘就绪后才绘制。隐藏窗口不会影响接单或托盘提示。
-		notify := func() { app.Event.Emit("job:received") }
+		notify := func(printers []string) {
+			app.Event.Emit("job:received", map[string][]string{"printers": printers})
+		}
 		setIcon := func(active bool) {
 			if active {
 				tray.SetIcon(badged)

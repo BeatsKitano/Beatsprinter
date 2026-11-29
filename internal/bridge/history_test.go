@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -123,32 +125,68 @@ func TestJobArrivalNotification(t *testing.T) {
 		t.Fatal(err)
 	}
 	opt := printing.Options{Printer: "virtual", Copies: 3}
-	check := func(want bool) {
+	check := func(want ...string) {
 		t.Helper()
 		select {
-		case <-store.Arrivals():
-			if !want {
-				t.Fatal("意外的接单提示")
+		case got := <-store.Arrivals():
+			slices.Sort(got)
+			if !slices.Equal(got, want) {
+				t.Fatalf("接单队列 %v，预期 %v", got, want)
 			}
 		default:
-			if want {
-				t.Fatal("新任务缺少接单提示")
+			if len(want) > 0 {
+				t.Fatalf("缺少接单提示 %v", want)
 			}
 		}
 	}
-	check(false)
+	check()
 	if _, err := store.enqueue("site", "first", opt, []byte("pdf")); err != nil {
 		t.Fatal(err)
 	}
-	check(true)
+	check("virtual")
 	if _, err := store.enqueue("site", "first", opt, []byte("pdf")); err != nil {
 		t.Fatal(err)
 	}
-	check(false)
+	check()
 	if _, err := store.enqueue("site", "first", opt, []byte("changed")); err == nil {
 		t.Fatal("未拒绝任务号冲突")
 	}
-	check(false)
+	check()
+	list, err := store.list()
+	if err != nil || len(list) != 1 {
+		t.Fatalf("重试前的任务记录异常：%v，%v", list, err)
+	}
+	first := list[0]
+	if err := store.transition(&first, failed, "prepare", "准备失败"); err != nil {
+		t.Fatal(err)
+	}
+	check()
+	retry, err := store.enqueue("site", "first", opt, []byte("pdf"))
+	if err != nil || !retry.AcceptedAt.After(first.Created) || !retry.Created.Equal(first.Created) {
+		t.Fatalf("重试接单时间异常：%+v，%v", retry, err)
+	}
+	check("virtual")
+	duplicate, err := store.enqueue("site", "first", opt, []byte("pdf"))
+	if err != nil || !duplicate.AcceptedAt.Equal(retry.AcceptedAt) {
+		t.Fatalf("重试回执异常：%+v，%v", duplicate, err)
+	}
+	check()
+
+	// 消费前并发接单，同一打印机可合并，不同打印机都要保留。
+	var wg sync.WaitGroup
+	for i, printer := range []string{"甲", "乙", "甲"} {
+		wg.Go(func() {
+			other := opt
+			other.Printer = printer
+			if _, err := store.enqueue("site", fmt.Sprint(i), other, []byte("pdf")); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	check("乙", "甲")
+	check()
+
 	if err := store.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -157,9 +195,13 @@ func TestJobArrivalNotification(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer store.Close()
-	check(false)
+	persisted, err := store.status("site", "first")
+	if err != nil || !persisted.AcceptedAt.Equal(retry.AcceptedAt) || !browserReceipt(persisted).AcceptedAt.IsZero() {
+		t.Fatalf("重启后本机接单时间或浏览器回执异常：%+v，%v", persisted, err)
+	}
+	check()
 	if _, err := store.EnqueueTestPage("virtual"); err != nil {
 		t.Fatal(err)
 	}
-	check(true)
+	check("virtual")
 }

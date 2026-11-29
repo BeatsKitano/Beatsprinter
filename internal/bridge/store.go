@@ -8,7 +8,9 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"slices"
 	"sort"
+	"sync"
 	"time"
 
 	"github.com/BeatsKitano/Beatsprinter/internal/printing"
@@ -50,14 +52,15 @@ func issue(code, msg string, status int) error { return &problem{code, msg, stat
 
 // Job 是浏览器可读取的回执；文档正文不进入任务列表或诊断信息。
 type Job struct {
-	ID      string    `json:"id"`
-	Origin  string    `json:"origin"`
-	Printer string    `json:"printer"`
-	State   string    `json:"state"`
-	Detail  string    `json:"detail,omitempty"`
-	Code    string    `json:"errorCode,omitempty"`
-	Created time.Time `json:"created"`
-	Updated time.Time `json:"updated"`
+	ID         string    `json:"id"`
+	Origin     string    `json:"origin"`
+	Printer    string    `json:"printer"`
+	State      string    `json:"state"`
+	Detail     string    `json:"detail,omitempty"`
+	Code       string    `json:"errorCode,omitempty"`
+	Created    time.Time `json:"created"`
+	Updated    time.Time `json:"updated"`
+	AcceptedAt time.Time `json:"acceptedAt,omitzero"` // 仅失败后重新接单时另记，首次接单沿用 Created。
 }
 type record struct {
 	Job
@@ -67,12 +70,28 @@ type record struct {
 	Length  int
 }
 type Store struct {
-	db       *bolt.DB
-	arrivals chan struct{}
+	db        *bolt.DB
+	arrivalMu sync.Mutex
+	arrivals  chan []string
 }
 
 // Arrivals 仅通知本次运行期间成功写入的新任务。密集到达可合并为一次界面提示。
-func (s *Store) Arrivals() <-chan struct{} { return s.arrivals }
+func (s *Store) Arrivals() <-chan []string { return s.arrivals }
+
+// 同时提交的事务可能并行执行 OnCommit。只合并尚未被界面取走的队列名。
+func (s *Store) notifyArrival(printer string) {
+	s.arrivalMu.Lock()
+	defer s.arrivalMu.Unlock()
+	var pending []string
+	select {
+	case pending = <-s.arrivals:
+	default:
+	}
+	if !slices.Contains(pending, printer) {
+		pending = append(pending, printer)
+	}
+	s.arrivals <- pending
+}
 
 // Windows 的可写内存映射会在 bbolt 校验元数据前扩大文件。先以只读
 // 模式检查已有文件及待迁移记录，保证格式损坏时仍可逐字节归档原件。
@@ -106,7 +125,7 @@ func Open(path string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Store{db: db, arrivals: make(chan struct{}, 1)}
+	s := &Store{db: db, arrivals: make(chan []string, 1)}
 	err = db.Update(func(tx *bolt.Tx) error {
 		for _, bucket := range [][]byte{jobs, bodies, dedupKeys} {
 			if _, e := tx.CreateBucketIfNotExists(bucket); e != nil {
@@ -306,9 +325,11 @@ func (s *Store) enqueue(origin, id string, opt printing.Options, data []byte) (J
 			return issue("origin-queue-full", "本站点的在途任务已满，请稍后重试", 429)
 		}
 		created := now
+		var acceptedAt time.Time
 		if r.State == failed {
 			// 重试覆盖原记录，无需腾出历史名额；领取新序号以排在已接收的任务之后。
 			created = r.Created
+			acceptedAt = now
 		} else if err := trimHistory(tx, list, maxRecentJobs-1, now); err != nil {
 			return err
 		}
@@ -316,17 +337,12 @@ func (s *Store) enqueue(origin, id string, opt printing.Options, data []byte) (J
 		if err != nil {
 			return err
 		}
-		r = record{Job: Job{ID: id, Origin: origin, Printer: opt.Printer, State: queued, Created: created, Updated: now}, Options: opt, Digest: sum, Seq: seq, Length: len(data)}
+		r = record{Job: Job{ID: id, Origin: origin, Printer: opt.Printer, State: queued, Created: created, Updated: now, AcceptedAt: acceptedAt}, Options: opt, Digest: sum, Seq: seq, Length: len(data)}
 		if err := tx.Bucket(bodies).Put(k, data); err != nil {
 			return err
 		}
 		// 幂等命中在上方提前返回。事务提交成功后再唤醒界面，托盘绘制不会阻塞队列。
-		tx.OnCommit(func() {
-			select {
-			case s.arrivals <- struct{}{}:
-			default:
-			}
-		})
+		tx.OnCommit(func() { s.notifyArrival(opt.Printer) })
 		return put(b, k, r)
 	})
 	return r.Job, err

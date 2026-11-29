@@ -78,7 +78,7 @@ func TestActivityCanStopBeforeOrAfterStartup(t *testing.T) {
 		if early {
 			a.stop()
 		}
-		a.start(make(chan struct{}), func() {}, func(bool) {})
+		a.start(make(chan []string), func([]string) {}, func(bool) {})
 		a.stop()
 		if !errors.Is(a.ctx.Err(), context.Canceled) {
 			t.Fatal("退出应终止活动通知")
