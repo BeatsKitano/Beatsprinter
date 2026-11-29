@@ -22,6 +22,11 @@
             <label>打印机<select id="printer"></select></label>
             <button id="refresh"><svg class="icon" aria-hidden="true"><use href="./icons.svg#refresh"></use></svg>刷新打印机</button>
           </div>
+          <label>标签尺寸<select id="paper">
+            <option value="100x80" data-pdf="./samples/100x80.pdf">100 × 80 mm</option>
+            <option value="60x40" data-pdf="./testpage.pdf" selected>60 × 40 mm</option>
+            <option value="40x30" data-pdf="./samples/40x30.pdf">40 × 30 mm</option>
+          </select></label>
           <label>测试内容<select id="format">
             <option value="pdf">四语 PDF · 中文、英文、日文、法文（5 / 7.5 / 10.5 pt）</option>
             <option value="svg">SVG 矢量标签 · 20 mm 标尺</option>

@@ -16,13 +16,19 @@ const connection = fetch("./connection.json").then(async (response) => {
   if (!response.ok) throw new Error("无法读取本地打印服务地址");
   return new Beatsprinter({ ...await response.json(), transport: transport.value });
 });
-// 固定毫米画布内绘制 20 mm 标尺。用普通系统字体，示例无需网络下载字体。
-const label = new Blob(
-  [
-    '<svg xmlns="http://www.w3.org/2000/svg" width="60mm" height="40mm" viewBox="0 0 60 40"><text x="3" y="9" font-size="5">Beatsprinter</text><text x="3" y="16" font-size="3">浏览器打印测试</text><path d="M3 26v3m0-1.5h20m0-1.5v3" fill="none" stroke="black" stroke-width=".3"/><text x="3" y="34" font-size="2.5">20 mm</text></svg>',
-  ],
-  { type: "image/svg+xml" },
-);
+// 三种标签都按毫米绘制。四角标记随纸边移动，标尺始终为真实的 20 mm。
+function svgLabel(width, height) {
+  const right = width - 2, bottom = height - 2;
+  const ruler = height - 8;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}mm" height="${height}mm" viewBox="0 0 ${width} ${height}">
+    <path d="M2 5V2h3 M${right - 3} 2h3v3 M2 ${bottom - 3}v3h3 M${right - 3} ${bottom}h3v-3" fill="none" stroke="black" stroke-width=".3"/>
+    <text x="4" y="9" font-family="sans-serif" font-size="4">Beatsprinter</text>
+    <text x="4" y="${height / 2}" font-family="sans-serif" font-size="3">${width} × ${height} mm</text>
+    <path d="M4 ${ruler}v2m0-1h20m0-1v2" fill="none" stroke="black" stroke-width=".3"/>
+    <text x="4" y="${ruler + 4.5}" font-family="sans-serif" font-size="2.5">20 mm</text>
+  </svg>`;
+  return new Blob([svg], { type: "image/svg+xml" });
+}
 const states = {
   queued: "已接单",
   preparing: "准备页面",
@@ -74,14 +80,19 @@ el("print").onclick = () => run(async () => {
   const copies = quantity.valueAsNumber;
   const printer = el("printer").value;
   const format = el("format").value;
+  // 在异步加载前固定本单规格。原号重试由 PrintTask 复用该尺寸及原始文件。
+  const paper = el("paper").selectedOptions[0];
+  const [width, height] = paper.value.split("x").map(Number);
   const client = await connection;
-  let document = label;
+  let document;
   if (format === "pdf") {
-    const response = await fetch("./testpage.pdf");
+    const response = await fetch(paper.dataset.pdf);
     if (!response.ok) throw new Error("读取本地测试页失败");
     document = new Blob([await response.arrayBuffer()], { type: "application/pdf" });
+  } else {
+    document = svgLabel(width, height);
   }
-  report(await task.start(client, { printer, copies, width: 60, height: 40, document }));
+  report(await task.start(client, { printer, copies, width, height, document }));
 });
 el("retry").onclick = () => run(async () => report(await task.retry(await connection)));
 el("lookup").onclick = () => run(async () => report(await task.lookup(await connection)));

@@ -22,7 +22,7 @@ Beatsprinter 是一款独立的开源浏览器打印助手。网站把 PDF、SVG
 
 ![网页集成说明提供下载示例按钮、接入步骤与默认选中的 TypeScript](docs/images/integration-settings.png)
 
-**3. 在侧栏打开「本地服务」，点「运行网页测试」。** 选择通信方式、打印机、测试内容和张数，点「打印标签」。随后点「查询上次任务」查看回执。即使显示未知，也可以按所选打印机提交。
+**3. 在侧栏打开「本地服务」，点「运行网页测试」。** 选择通信方式、打印机、标签尺寸、测试内容和张数，点「打印标签」。随后点「查询上次任务」查看回执。即使显示未知，也可以按所选打印机提交。
 
 ![本地服务显示测试网页的运行状态、停止按钮和主进程内存；图中为示例读数](docs/images/local-services.png)
 
@@ -138,7 +138,7 @@ Wails 3.1 的 YAML 构建需要此开关，成功后可在构建日志的 Output
 
 1. 在助手侧栏选择「本地服务 → 运行网页测试」，默认浏览器会打开本机示例，无需 Node.js。点击侧栏「打印机」可回到列表。
 2. 设置中可查看服务状态、地址、端口、依赖和版本说明。打印 API 监听回环端口 17861，网页测试服务按需启动，首选 17862，被占用时显示实际分配的端口。测试结束后点「停止测试」释放端口，业务网站仍可打印。同页显示主进程当前及本次启动以来的峰值驻留内存（MiB），浏览器和渲染子进程单独计量。
-3. 选择系统打印队列和四语 PDF 或 SVG，输入 1–100 的整数（默认 1），点击「打印标签」。点击「查询上次任务」可读取同一任务的回执。
+3. 选择打印机及标签尺寸（100 × 80、60 × 40 或 40 × 30 mm），然后选择四语 PDF 或 SVG。默认尺寸为 60 × 40 mm。输入 1–100 的整数（默认 1），点击「打印标签」。点击「查询上次任务」可读取同一任务的回执。
 4. 点击打印机行的「最近任务」查看回执。若显示“请核对出纸”，先查看实物和系统队列，再决定是否补打。
 
 打开侧栏「网页集成 → 下载示例」，将 ZIP 解压并部署到网站的同一目录，通过 HTTP(S) 打开 index.html。复用其中的 `bindPrinterSelect(client, select)`，调用 `refresh()` 后即可按名称选择打印机并持续看到在线、离线或未知。组件卸载时调用 `dispose()`。
@@ -212,7 +212,7 @@ Starting with v0.1.8, each release on [GitHub Releases](https://github.com/Beats
 
    ![Integration settings showing the download button and the TypeScript-first selector](docs/images/integration-settings.png)
 
-3. Open **本地服务 → 运行网页测试** (Local service → Run web test), select a printer, choose the document and copy count, then click **打印标签** (Print). Use **查询上次任务** to check the receipt.
+3. Open **本地服务 → 运行网页测试** (Local service → Run web test), select a printer, choose the label size (100 × 80, 60 × 40 or 40 × 30 mm), document format and copy count, then click **打印标签** (Print). Use **查询上次任务** to check the receipt.
 
    ![Local service showing the running demo, Stop button and sample main process memory figures](docs/images/local-services.png)
 

@@ -4,9 +4,11 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"encoding/xml"
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -250,9 +252,27 @@ func TestBrowserDemoRoundTrip(t *testing.T) {
 	type submission struct {
 		format        string
 		pages, copies int
+		size          printing.Size
 	}
 	submitted := make(chan submission, 2)
 	worker := bridge.NewWorker(store, func(ctx context.Context, opt printing.Options, data []byte) (*printing.Prepared, error) {
+		// 同时验证收到的原始样张和协议参数，避免错误的样张被后续页面合成掩盖。
+		switch opt.Type {
+		case "application/pdf":
+			dims, err := api.PageDims(ctx, bytes.NewReader(data), nil)
+			if err != nil || len(dims) != 1 || math.Abs(dims[0].Width*25.4/72-opt.Width) > 0.01 || math.Abs(dims[0].Height*25.4/72-opt.Height) > 0.01 {
+				t.Errorf("PDF 样张页框与请求不一致：%v，%v，%v", dims, opt.Size, err)
+			}
+		case "image/svg+xml":
+			var root struct {
+				Width   string `xml:"width,attr"`
+				Height  string `xml:"height,attr"`
+				ViewBox string `xml:"viewBox,attr"`
+			}
+			if err := xml.Unmarshal(data, &root); err != nil || root.Width != fmt.Sprintf("%gmm", opt.Width) || root.Height != fmt.Sprintf("%gmm", opt.Height) || root.ViewBox != fmt.Sprintf("0 0 %g %g", opt.Width, opt.Height) {
+				t.Errorf("SVG 样张画布与请求不一致：%+v，%v，%v", root, opt.Size, err)
+			}
+		}
 		pdf, err := renderer.Document(ctx, opt, data, opt.Size)
 		if err != nil {
 			return nil, err
@@ -262,7 +282,7 @@ func TestBrowserDemoRoundTrip(t *testing.T) {
 			return nil, err
 		}
 		return &printing.Prepared{Close: func() {}, Submit: func(context.Context) (string, error) {
-			submitted <- submission{opt.Type, pages, opt.Copies}
+			submitted <- submission{opt.Type, pages, opt.Copies, opt.Size}
 			return "本地验证队列", nil
 		}}, nil
 	})
@@ -306,7 +326,15 @@ func TestBrowserDemoRoundTrip(t *testing.T) {
 	for _, tc := range []struct {
 		transport, selection, format string
 		copies                       int
-	}{{"auto", "pdf", "application/pdf", 1}, {"http", "pdf", "application/pdf", 3}, {"ws", "svg", "image/svg+xml", 100}, {"ws", "pdf", "application/pdf", 2}} {
+		width, height                float64
+	}{
+		{"auto", "pdf", "application/pdf", 1, 60, 40},
+		{"http", "pdf", "application/pdf", 3, 100, 80},
+		{"ws", "pdf", "application/pdf", 2, 40, 30},
+		{"ws", "svg", "image/svg+xml", 100, 60, 40},
+		{"http", "svg", "image/svg+xml", 1, 40, 30},
+		{"ws", "svg", "image/svg+xml", 1, 100, 80},
+	} {
 		if _, err := chromedp.Run(ctx, chromedp.Navigate(web.URL+"/?transport="+tc.transport)); err != nil {
 			t.Fatal(err)
 		}
@@ -314,13 +342,13 @@ func TestBrowserDemoRoundTrip(t *testing.T) {
 			t.Fatal(err)
 		}
 		_, err := chromedp.Run(ctx, chromedp.Evaluate[bool](fmt.Sprintf(
-			`document.querySelector('#copies').value = %d; document.querySelector('#format').value = %q; document.querySelector('#print').click(); true`, tc.copies, tc.selection)))
+			`document.querySelector('#copies').value = %d; document.querySelector('#format').value = %q; document.querySelector('#paper').value = '%gx%g'; document.querySelector('#print').click(); true`, tc.copies, tc.selection, tc.width, tc.height)))
 		if err != nil {
 			t.Fatal(err)
 		}
 		select {
 		case result := <-submitted:
-			if result != (submission{tc.format, 1, tc.copies}) {
+			if result != (submission{tc.format, 1, tc.copies, printing.Size{Width: tc.width, Height: tc.height}}) {
 				t.Fatalf("异常提交：%+v", result)
 			}
 		case <-ctx.Done():
