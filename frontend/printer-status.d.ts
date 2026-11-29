@@ -2,7 +2,7 @@
 type Device = { id: string; name: string };
 type Status = Device & { status: "online" | "offline" | "unknown"; statusLabel: string };
 export function bindPrinterSelect(
-  client: { printers(): Promise<Device[]>; printerStatuses(): Promise<Status[]> },
+  client: { printers(): Promise<Device[]>; printerStatuses(): Promise<Status[]>; transport?: "auto" | "http" | "ws"; subscribePrinterStatuses?(display: (printers: Status[]) => void, disconnected: () => void): () => void },
   select: HTMLSelectElement,
 ): { refresh(): Promise<number>; dispose(): void };
 export function watchPrinterStatus(

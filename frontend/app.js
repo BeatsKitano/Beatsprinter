@@ -225,6 +225,7 @@ settingsButton.onclick = async () => {
     showVersion(info);
     el("integration-download").disabled = !info.demoURL;
     el("settings-api").textContent = [info.apiOnline ? "运行中" : "未启动", info.apiBase, info.apiError].filter(Boolean).join(" · ");
+    el("settings-ws").textContent = info.webSocketURL;
     el("settings-demo").textContent = info.demoURL ? "运行中 · " + info.demoURL : "未启动 · " + (info.demoError || info.apiError || "打印服务尚未就绪");
     openDemo.disabled = !info.demoURL || !info.apiOnline;
     el("settings-backend").textContent = info.backend;

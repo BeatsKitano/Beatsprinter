@@ -13,6 +13,11 @@
       <h1 id="demo-title"><svg class="icon" aria-hidden="true"><use href="./icons.svg#web"></use></svg>网页打印测试</h1>
       <section class="panel" aria-labelledby="demo-title">
         <div class="demo-fields">
+          <label>通信方式<select id="transport">
+            <option value="auto">自动 · HTTP 打印，WS 状态推送</option>
+            <option value="http">HTTP · 轮询状态</option>
+            <option value="ws">WebSocket · 打印与状态推送</option>
+          </select></label>
           <div class="printer-field">
             <label>打印机<select id="printer"></select></label>
             <button id="refresh"><svg class="icon" aria-hidden="true"><use href="./icons.svg#refresh"></use></svg>刷新打印机</button>

@@ -14,13 +14,13 @@ Beatsprinter 是一款独立的开源浏览器打印助手。网站把 PDF、SVG
 
 **1. 打开助手，找到要使用的打印机。** 名称旁是当前安装版本。列表显示系统里配置的打印机及其连接提示。以下截图使用示例设备名称。
 
-![桌面首页显示 v0.1.14 和三台示例打印机，分别为在线、离线、未知](docs/images/desktop-printers.png)
+![桌面首页显示 v0.1.15 和三台示例打印机，分别为在线、离线、未知](docs/images/desktop-printers.png)
 
 **2. 打开「设置 → 网页集成说明」。** 默认示例是 TypeScript；也可选择 React、Vue 或原生 JavaScript。「下载示例」会把 SDK、类型声明、组件和样张保存为 ZIP。
 
 ![网页集成说明提供下载示例按钮、接入步骤与默认选中的 TypeScript](docs/images/integration-settings.png)
 
-**3. 在设置中点「网页测试」。** 选择打印机、测试内容和张数，点「打印标签」。随后点「查询上次任务」查看回执。即使显示未知，也可以按所选打印机提交。
+**3. 在设置中点「网页测试」。** 选择通信方式、打印机、测试内容和张数，点「打印标签」。随后点「查询上次任务」查看回执。即使显示未知，也可以按所选打印机提交。
 
 ![网页测试显示打印机选择、份数、打印和查询上次任务按钮](docs/images/browser-print.png)
 
@@ -36,18 +36,21 @@ sequenceDiagram
     participant A as 本机助手 / Local assistant
     participant D as 系统驱动 / OS spooler
     participant P as 打印机 / Printer
-    W->>A: GET /v1/printers
+    W->>A: HTTP GET or WS query · /printers
     A-->>W: 打印机名称及 ID / Names and IDs
-    opt 异步连接提示 / Optional status hints
+    alt 自动或 WS / Push
+        W->>A: WS /v1/ws?events=printers
+        A-->>W: 首次快照及后续变化 / Snapshots on change
+    else HTTP 轮询 / Polling
         W->>A: GET /v1/printers?status=1
         A-->>W: online / offline / unknown
     end
-    W->>A: PUT /v1/jobs/{jobId} · PDF / SVG / PNG
+    W->>A: HTTP PUT or WS binary · PDF / SVG / PNG
     Note over A: 持久化任务 / Save job locally
-    A-->>W: 202 Accepted · 任务回执 / Receipt
+    A-->>W: 202 · 任务回执 / Receipt
     A->>D: 合成页面并提交 / Submit prepared document
     D->>P: 发送打印数据 / Deliver print data
-    W->>A: GET /v1/jobs/{jobId}
+    W->>A: HTTP GET or WS query · jobId
     A-->>W: 任务状态 / Job state
 ```
 
@@ -56,6 +59,31 @@ sequenceDiagram
 | 选择设备 | `GET /v1/printers` 返回设备 ID 和名称。额外的状态查询独立运行，用户可以直接点打印。 |
 | 提交任务 | 网页先保存业务任务号，再通过 `PUT` 发送二进制文档。SDK 在请求头携带 MIME 类型、经过 URL 编码的打印机 ID（`X-Printer`）、毫米宽高（`X-Width-mm`、`X-Height-mm`）和份数（`X-Copies`）。 |
 | 核对结果 | HTTP 202 表示助手已接单。`submitted` 表示系统打印服务已接收；实际出纸由驱动和设备完成。`uncertain` 时先核对实物和系统队列，再决定是否补打。 |
+
+#### 选择通信方式
+
+| SDK 配置 | 打印机列表、打印和回执 | 选择框中的连接状态 |
+| --- | --- | --- |
+| `auto`（默认） | HTTP | 优先 WS 推送。中断时用 HTTP 轮询，恢复连接后继续接收推送。 |
+| `http` | HTTP | 仅使用 HTTP 轮询。 |
+| `ws` | WS 长连接 | 通过独立的只读 WS 订阅状态，多个页面共享一次驱动检测。 |
+
+```ts
+import { Beatsprinter } from "./client.js";
+import { bindPrinterSelect } from "./printer-status.js";
+
+const client = new Beatsprinter({ transport: "ws" }); // 也可选 "http" 或 "auto"
+const select = document.querySelector<HTMLSelectElement>("#printer");
+if (select) {
+  const picker = bindPrinterSelect(client, select);
+  await picker.refresh();
+  // 页面卸载时调用 picker.dispose() 和 client.close()。
+}
+```
+
+网页测试的「通信方式」可直接切换。使用下载包自建 SDK 时，请将 `websocket.js` 放在 `client.js` 旁。有 CSP 的网站可在 `connect-src` 中允许 `http://127.0.0.1:17861` 和 `ws://127.0.0.1:17861`。浏览器或企业策略限制 WS 时可使用 HTTP。状态订阅建立后先收到完整快照，助手在有订阅者时每次采样完成约 5 秒后再读一次驱动，检测到变化即推送。中途断线可能丢失任务回执，请用原网站和原任务号查询；SDK 不会自动重发文档。
+
+**直接使用 WS 协议。** 任务接口是 `ws://127.0.0.1:17861/v1/ws`。查询发送文本 JSON，例如 `{"id":"1","path":"/printers"}` 或 `{"id":"2","path":"/jobs/order-123"}`。打印时，一个二进制消息由 UTF-8 单行 JSON、一个 LF 字节和原始文档组成。JSON 中提供 `id`、`path: "/jobs/order-123"` 以及 `headers`，头字段与 HTTP 打印相同。回复为 `{id,status,data}`；`id` 只关联请求与回复，任务号在路径中。只读订阅地址是 `/v1/ws?events=printers`，推送格式为 `{event:"printers",printers:[...]}`。重连后重新取得完整快照。
 
 ### 运行与构建
 
@@ -169,6 +197,12 @@ Starting with v0.1.8, each release on [GitHub Releases](https://github.com/Beats
    ![Browser demo with printer, document, copies, print button and receipt lookup](docs/images/browser-print.png)
 
 **Communication.** Follow the [bilingual sequence diagram](#print-protocol) above. JavaScript in the user's browser calls the local API at `http://127.0.0.1:17861/v1`. The demo UI uses a separate port (normally 17862). Printer discovery and optional status checks are separate requests. The SDK sends a binary PDF, SVG or PNG with the selected printer ID, dimensions in millimetres and copies to `PUT /jobs/{jobId}`. HTTP 202 acknowledges local acceptance. To follow the job, use `GET /jobs/{jobId}` from the same origin. A submitted receipt means that the OS accepted the job. If the result is uncertain, check the OS queue and physical output before reprinting.
+
+### Choosing HTTP or WebSocket
+
+Choose a transport when creating the SDK client, for example `new Beatsprinter({ transport: "ws" })`. **Auto** (default) submits and looks up jobs over HTTP and prefers WebSocket status updates, temporarily polling HTTP when the stream is unavailable. **HTTP** uses HTTP for every operation. **WS** sends documents as individual binary messages and uses a persistent request socket for list and receipt queries. A separate read-only socket receives printer snapshots. Try each mode using the transport selector in the web demo.
+
+The request endpoint is `ws://127.0.0.1:17861/v1/ws`. Send a text query such as `{"id":"1","path":"/capabilities"}` or a binary message consisting of one UTF-8 JSON header line (`id`, `path`, HTTP-style `headers`), LF, and the raw document. Responses contain `id`, `status` and `data`. Subscribe at `/v1/ws?events=printers` for an initial snapshot and changes. The helper samples the driver once for all active subscribers, waiting five seconds between samples. On reconnect the picker receives a fresh snapshot. Printing and receipt lookup use the same origin and job ID on both transports. After a lost reply, query that ID; the SDK does not replay the document. Dispose the picker and call `client.close()` when leaving the integration. Keep `websocket.js` next to `client.js` when copying the SDK.
 
 ### Run and build
 

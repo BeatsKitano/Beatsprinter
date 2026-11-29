@@ -42,17 +42,46 @@ export function watchPrinterStatus(read, display, isVisible, signal) {
 export function bindPrinterSelect(client, select) {
   const lifetime = new AbortController();
   let revision = 0;
-  const refreshStatus = watchPrinterStatus(
-    () => client.printerStatuses(),
-    statuses => {
-      for (const option of select.options) {
-        const printer = statuses.get(option.value);
-        option.text = option.dataset.name + " · " + (printer?.statusLabel || "未知");
-      }
-    },
-    () => select.isConnected && select.options.length > 0,
-    lifetime.signal,
-  );
+  const usePush = client.transport !== "http" && typeof client.subscribePrinterStatuses === "function";
+  let fallback = !usePush;
+  let stopStream;
+  let retry;
+  let latest;
+  const visible = () => select.isConnected && select.options.length > 0;
+  function display(statuses) {
+    for (const option of select.options) {
+      option.text = option.dataset.name + " · " + (statuses.get(option.value)?.statusLabel || "未知");
+    }
+  }
+  const poll = watchPrinterStatus(() => client.printerStatuses(), display,
+    () => fallback && visible(), lifetime.signal);
+
+  function stopWatching() {
+    clearTimeout(retry);
+    stopStream?.();
+    stopStream = undefined;
+    latest = undefined;
+  }
+  function refreshStatus() {
+    if (!usePush) { poll(); return; }
+    if (document.hidden || !visible() || lifetime.signal.aborted) { stopWatching(); return; }
+    if (latest) display(latest);
+    if (stopStream) return;
+    clearTimeout(retry);
+    stopStream = client.subscribePrinterStatuses(printers => {
+      fallback = false;
+      latest = new Map(printers.map(p => [p.id, p]));
+      display(latest);
+    }, () => {
+      stopWatching();
+      display(new Map());
+      fallback = client.transport !== "ws";
+      if (fallback) poll();
+      if (!document.hidden && !lifetime.signal.aborted) retry = setTimeout(refreshStatus, refreshIntervalMs);
+    });
+  }
+  if (usePush) document.addEventListener("visibilitychange", refreshStatus, {signal:lifetime.signal});
+  lifetime.signal.addEventListener("abort", stopWatching, {once:true});
   return {
     async refresh() {
       const current = ++revision;

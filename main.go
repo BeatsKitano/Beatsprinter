@@ -1,4 +1,4 @@
-// Beatsprinter 将 Wails 窗口作为本地任务控制台。网页仅通过受限的回环 HTTP 协议提交文档。
+// Beatsprinter 将 Wails 窗口作为本地任务控制台。网页仅通过本机 HTTP 或 WebSocket提交文档。
 package main
 
 import (
@@ -23,6 +23,7 @@ import (
 var files embed.FS
 
 type Desktop struct {
+	api          *bridge.API
 	store        *bridge.Store
 	worker       *bridge.Worker
 	renderer     printing.Renderer
@@ -56,7 +57,8 @@ func (d *Desktop) open() error {
 		return err
 	}
 	d.worker = bridge.NewWorker(d.store, d.renderer.Prepare)
-	d.server = bridge.Serve(l, bridge.NewAPI(d.store, d.worker, bridge.Address))
+	d.api = bridge.NewAPI(d.store, d.worker, bridge.Address)
+	d.server = bridge.Serve(l, d.api)
 	// 示例站点使用独立来源，浏览器和业务网站走相同的跨域 SDK 流程。
 	d.startDemo()
 	return nil
@@ -72,6 +74,7 @@ func (d *Desktop) shutdown() {
 	}
 	if d.server != nil {
 		d.server.Close()
+		d.api.CloseSockets()
 		d.worker.Close()
 		d.renderer.Close()
 		d.store.Close()

@@ -132,7 +132,9 @@ func TestBrowserDemoRoundTrip(t *testing.T) {
 	defer worker.Close()
 	apiServer := httptest.NewUnstartedServer(nil)
 	apiHost := apiServer.Listener.Addr().String()
-	apiServer.Config.Handler = bridge.NewAPI(store, worker, apiHost)
+	handler := bridge.NewAPI(store, worker, apiHost)
+	defer handler.CloseSockets()
+	apiServer.Config.Handler = handler
 	apiServer.Start()
 	defer apiServer.Close()
 	web := httptest.NewUnstartedServer(nil)
@@ -158,9 +160,15 @@ func TestBrowserDemoRoundTrip(t *testing.T) {
 		}
 	}
 	for _, tc := range []struct {
-		selection, format string
-		copies            int
-	}{{"pdf", "application/pdf", 1}, {"pdf", "application/pdf", 3}, {"svg", "image/svg+xml", 100}} {
+		transport, selection, format string
+		copies                       int
+	}{{"auto", "pdf", "application/pdf", 1}, {"http", "pdf", "application/pdf", 3}, {"ws", "svg", "image/svg+xml", 100}, {"ws", "pdf", "application/pdf", 2}} {
+		if _, err := chromedp.Run(ctx, chromedp.Navigate(web.URL+"/?transport="+tc.transport)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := chromedp.Run(ctx, chromedp.WaitReady("#print:not([disabled])")); err != nil {
+			t.Fatal(err)
+		}
 		_, err := chromedp.Run(ctx, chromedp.Evaluate[bool](fmt.Sprintf(
 			`document.querySelector('#copies').value = %d; document.querySelector('#format').value = %q; document.querySelector('#print').click(); true`, tc.copies, tc.selection)))
 		if err != nil {

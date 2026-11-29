@@ -14,6 +14,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/BeatsKitano/Beatsprinter/internal/printing"
@@ -25,23 +26,46 @@ const Address = "127.0.0.1:17861"
 var jobID = regexp.MustCompile("^[a-zA-Z0-9_-]{1,128}$")
 
 type API struct {
-	Store   *Store
-	Worker  *Worker
-	Host    string
-	uploads chan struct{}
+	Store          *Store
+	Worker         *Worker
+	Host           string
+	uploads        chan struct{}
+	statuses       *printerFeed
+	socketContext  context.Context
+	stopSockets    context.CancelFunc
+	socketLifetime sync.RWMutex
 }
 
-func NewAPI(s *Store, w *Worker, host string) *API { return &API{s, w, host, make(chan struct{}, 4)} }
+func NewAPI(s *Store, w *Worker, host string) *API {
+	ctx, cancel := context.WithCancel(context.Background())
+	return &API{
+		Store: s, Worker: w, Host: host,
+		uploads:       make(chan struct{}, 4),
+		statuses:      newPrinterFeed(printing.PrinterStatuses, 5*time.Second),
+		socketContext: ctx, stopSockets: cancel,
+	}
+}
+
+// http.Server.Close 不负责升级后的连接；等待长连接退出后才能安全关闭任务库。
+func (a *API) CloseSockets() {
+	a.stopSockets()
+	a.socketLifetime.Lock()
+	a.socketLifetime.Unlock()
+}
 func respond(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(v)
 }
-func writeError(w http.ResponseWriter, err error) {
+func asProblem(err error) *problem {
 	var p *problem
 	if !errors.As(err, &p) {
 		p = &problem{"internal", "本地打印服务处理失败", 500}
 	}
+	return p
+}
+func writeError(w http.ResponseWriter, err error) {
+	p := asProblem(err)
 	respond(w, p.status, map[string]string{"errorCode": p.code, "message": p.message})
 }
 
@@ -68,69 +92,69 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-	if r.Method == "GET" && r.URL.Path == "/v1/capabilities" {
-		respond(w, 200, map[string]any{"protocol": ProtocolVersion, "formats": []string{"application/pdf", "image/svg+xml", "image/png"}, "maxBytes": printing.MaxBytes, "maxSheets": printing.MaxSheets})
+	if r.Method == "GET" && r.URL.Path == "/v1/ws" {
+		a.serveSocket(w, r)
 		return
+	}
+	code, data, err := a.dispatch(r, origin)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	respond(w, code, data)
+}
+
+// 两个协议复用同一套版本化操作、参数限制、并发上限和持久化幂等记录。
+func (a *API) dispatch(r *http.Request, origin string) (int, any, error) {
+	if r.Method == "GET" && r.URL.Path == "/v1/capabilities" {
+		return 200, map[string]any{"protocol": ProtocolVersion, "transports": []string{"http", "ws"}, "formats": []string{"application/pdf", "image/svg+xml", "image/png"}, "maxBytes": printing.MaxBytes, "maxSheets": printing.MaxSheets}, nil
 	}
 	if r.Method == "GET" && r.URL.Path == "/v1/printers" {
 		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 		defer cancel()
-		// 默认列表保持快速。只有展示状态的客户端才显式请求设备检测。
 		readPrinters := printing.Printers
 		if r.URL.Query().Get("status") == "1" {
 			readPrinters = printing.PrinterStatuses
 		}
 		printers, err := readPrinters(ctx)
 		if err != nil {
-			writeError(w, issue("printers-unavailable", "无法读取系统队列", 503))
-			return
+			return 0, nil, issue("printers-unavailable", "无法读取系统队列", 503)
 		}
-		respond(w, 200, map[string]any{"printers": printers})
-		return
+		return 200, map[string]any{"printers": printers}, nil
 	}
 	id, ok := strings.CutPrefix(r.URL.Path, "/v1/jobs/")
 	if !ok || !jobID.MatchString(id) {
-		writeError(w, issue("not-found", "无效的任务地址", 404))
-		return
+		return 0, nil, issue("not-found", "无效的任务地址", 404)
 	}
 	if r.Method == "GET" {
-		j, err := a.Store.status(origin, id)
-		if err != nil {
-			writeError(w, err)
-			return
-		}
-		respond(w, 200, j)
-		return
+		job, err := a.Store.status(origin, id)
+		return 200, job, err
 	}
 	if r.Method != "PUT" {
-		writeError(w, issue("method", "请用 PUT 提交任务", 405))
-		return
+		return 0, nil, issue("method", "请用 PUT 提交任务", 405)
 	}
 	select {
 	case a.uploads <- struct{}{}:
 		defer func() { <-a.uploads }()
 	default:
-		writeError(w, issue("busy", "正在接收其他任务", 429))
-		return
+		return 0, nil, issue("busy", "正在接收其他任务", 429)
 	}
 	opt, err := options(r)
 	if err != nil {
-		writeError(w, err)
-		return
+		return 0, nil, err
 	}
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, printing.MaxBytes))
-	if err != nil || len(body) == 0 {
-		writeError(w, issue("invalid-document", "文档为空、传输中断或超过大小上限", 400))
-		return
+	body, err := io.ReadAll(io.LimitReader(r.Body, printing.MaxBytes+1))
+	if err != nil || len(body) == 0 || len(body) > printing.MaxBytes {
+		return 0, nil, issue("invalid-document", "文档为空、传输中断或超过大小上限", 400)
 	}
-	j, err := a.Store.enqueue(origin, id, opt, body)
+	job, err := a.Store.enqueue(origin, id, opt, body)
 	if err != nil {
-		writeError(w, err)
-		return
+		return 0, nil, err
 	}
 	a.Worker.Wake()
-	respond(w, http.StatusAccepted, j)
+	return http.StatusAccepted, job, nil
 }
+
 func options(r *http.Request) (printing.Options, error) {
 	mediaType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	p, err := url.PathUnescape(r.Header.Get("X-Printer"))

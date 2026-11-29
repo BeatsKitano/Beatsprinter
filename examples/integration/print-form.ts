@@ -12,7 +12,8 @@ export function connectPrintForm(form: HTMLFormElement): () => void {
       !(lookup instanceof HTMLButtonElement) || !(receipt instanceof HTMLOutputElement)) {
     throw new Error("表单需要 printer、print、lookup、receipt 四个控件");
   }
-  const client = new Beatsprinter();
+  // auto 通过 HTTP 提交并优先订阅 WS 状态。按需改为 "http" 或 "ws"。
+  const client = new Beatsprinter({ transport: "auto" });
   const picker = bindPrinterSelect(client, printer);
   const lifetime = new AbortController();
   const { signal } = lifetime;
@@ -55,5 +56,5 @@ export function connectPrintForm(form: HTMLFormElement): () => void {
     } catch (error) { show(String(error)); }
   }, { signal });
 
-  return () => { lifetime.abort(); picker.dispose(); };
+  return () => { lifetime.abort(); picker.dispose(); client.close(); };
 }

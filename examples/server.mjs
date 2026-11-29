@@ -10,6 +10,7 @@ const files = new Map([
   ["/icon.png", ["../frontend/icon.png", "image/png"]],
   ["/icons.svg", ["../frontend/icons.svg", "image/svg+xml"]],
   ["/demo.js", ["./demo.js", "text/javascript"]],
+  ["/websocket.js", ["../sdk/websocket.js", "text/javascript"]],
   ["/client.js", ["../sdk/client.js", "text/javascript"]],
 ]);
 http

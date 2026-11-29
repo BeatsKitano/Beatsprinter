@@ -25,9 +25,12 @@ export interface PrintRequest {
   document: Blob;
 }
 export class Beatsprinter {
-  constructor(options?: { endpoint?: string });
+  constructor(options?: { endpoint?: string; transport?: "auto" | "http" | "ws" });
   endpoint: string;
-  capabilities(): Promise<{ protocol: number; formats: string[]; maxBytes: number; maxSheets: number }>;
+  readonly transport: "auto" | "http" | "ws";
+  subscribePrinterStatuses(display: (printers: PrinterStatus[]) => void, disconnected: () => void): () => void;
+  close(): void;
+  capabilities(): Promise<{ protocol: number; transports?: string[]; formats: string[]; maxBytes: number; maxSheets: number }>;
   printers(): Promise<Printer[]>;
   printerStatuses(): Promise<PrinterStatus[]>;
   print(request: PrintRequest): Promise<PrintJob>;

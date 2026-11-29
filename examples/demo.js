@@ -1,10 +1,19 @@
 import { Beatsprinter } from "./client.js";
 import { bindPrinterSelect } from "./printer-status.js";
 const el = (id) => document.getElementById(id);
+// 用 URL 保留所选通信方式，页面切换后可用同一编号核对上次任务。
+const address = new URL(location.href);
+const transport = el("transport");
+const chosen = address.searchParams.get("transport");
+transport.value = ["ws", "http"].includes(chosen) ? chosen : "auto";
+transport.onchange = () => {
+  address.searchParams.set("transport", transport.value);
+  location.assign(address);
+};
 // 安装版从本机服务读取 API 地址；独立开发示例使用 SDK 的默认地址。
 const connection = fetch("./connection.json").then(async (response) => {
   if (!response.ok) throw new Error("无法读取本地打印服务地址");
-  return new Beatsprinter(await response.json());
+  return new Beatsprinter({ ...await response.json(), transport: transport.value });
 });
 // 固定毫米画布内绘制 20 mm 标尺。用普通系统字体，示例无需网络下载字体。
 const label = new Blob(
@@ -36,10 +45,12 @@ function action(id, fn) {
   el(id).onclick = async () => {
     el(id).disabled = true;
     try {
+      if (id === "print") transport.disabled = true;
       await fn();
     } catch (error) {
       el("status").textContent = error.message;
     } finally {
+      if (id === "print") transport.disabled = false;
       el(id).disabled = id === "print" && !el("printer").value;
     }
   };

@@ -1,5 +1,9 @@
 # Beatsprinter 版本说明
 
+## 0.1.15
+
+网页支持 HTTP 与 WebSocket 打印、查询回执和获取打印机状态。自动模式用 HTTP 打印并优先订阅状态变化，推送中断时回到轮询。
+
 ## 0.1.14
 
 网页接入说明默认展示 TypeScript，支持切换 React TSX、Vue 3 TypeScript 和原生 JavaScript。下载包附带类型声明及组件源文件。
