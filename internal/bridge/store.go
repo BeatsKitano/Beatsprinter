@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"os"
 	"sort"
 	"time"
 
@@ -73,7 +74,34 @@ type Store struct {
 // Arrivals 仅通知本次运行期间成功写入的新任务。密集到达可合并为一次界面提示。
 func (s *Store) Arrivals() <-chan struct{} { return s.arrivals }
 
+// Windows 的可写内存映射会在 bbolt 校验元数据前扩大文件。先以只读
+// 模式检查已有文件及待迁移记录，保证格式损坏时仍可逐字节归档原件。
+func checkExistingQueue(path string) error {
+	info, err := os.Stat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil || info.Size() == 0 {
+		return err
+	}
+	db, err := bolt.Open(path, 0600, &bolt.Options{Timeout: time.Second, ReadOnly: true})
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	return db.View(func(tx *bolt.Tx) error {
+		if tx.Bucket(jobs) == nil {
+			return nil
+		}
+		_, err := records(tx)
+		return err
+	})
+}
+
 func Open(path string) (*Store, error) {
+	if err := checkExistingQueue(path); err != nil {
+		return nil, err
+	}
 	db, err := bolt.Open(path, 0600, &bolt.Options{Timeout: time.Second})
 	if err != nil {
 		return nil, err
