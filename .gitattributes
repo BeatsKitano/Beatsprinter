@@ -1,0 +1,3 @@
+# Go 按 LF 生成模块清单和校验和。Windows 检出时也使用 LF，使 tidy 的字节比较一致。
+go.mod text eol=lf
+go.sum text eol=lf
