@@ -110,3 +110,20 @@ func TestActivityReturnsToIdle(t *testing.T) {
 	cancel()
 	<-done
 }
+
+// 使用真实的 Wails 菜单模型，验证版本来自安装包并位于第一行，不能触发操作。
+func TestTrayMenuVersion(t *testing.T) {
+	version, err := buildVersion()
+	if err != nil {
+		t.Fatal(err)
+	}
+	menu := trayMenu(func() { t.Fatal("查看版本时触发了退出") })
+	defer menu.Destroy()
+	header := menu.ItemAt(0)
+	if header == nil || header.Label() != "Beatsprinter v"+version || header.Enabled() {
+		t.Fatal("菜单首行应为只读的已安装版本")
+	}
+	if open := menu.FindByLabel("打开 Beatsprinter"); open == nil || !open.Enabled() {
+		t.Fatal("打开主界面的独立入口不可用")
+	}
+}

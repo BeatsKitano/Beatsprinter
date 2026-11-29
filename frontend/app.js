@@ -81,22 +81,33 @@ const websiteFields = el("website-fields");
 const websiteEnabled = el("website-enabled");
 const websiteDomains = el("website-domains");
 const websiteResult = el("website-result");
+const websiteCurrent = el("website-current");
 let websiteLoaded = false;
-function showRules(rules) {
+let websiteLoading = false;
+function showRules(rules, readError = "") {
+  const domains = rules.domains || [];
   websiteEnabled.checked = rules.enabled;
-  websiteDomains.value = (rules.domains || []).join("\n");
+  websiteDomains.value = domains.join("\n");
+  websiteCurrent.dataset.open = String(!rules.enabled && !readError);
+  if (readError) websiteCurrent.textContent = "当前：所有网站均已被拒绝（规则读取失败）";
+  else if (rules.enabled) websiteCurrent.textContent = "当前：仅允许 " + domains.length + " 个域名";
+  else websiteCurrent.textContent = "当前：所有网站可打印";
 }
 async function loadWebsites() {
-  if (websiteLoaded) return;
+  if (websiteLoaded || websiteLoading) return;
+  websiteLoading = true;
+  websiteCurrent.textContent = "正在读取当前规则…";
   try {
     const info = await Call.ByName("main.Desktop.Settings");
-    if (websiteLoaded) return;
     if (!info.apiOnline) throw new Error(info.apiError || "打印服务尚未就绪");
-    showRules(info.websiteRules);
+    showRules(info.websiteRules, info.websiteRuleError);
     websiteResult.textContent = info.websiteRuleError || "";
     websiteLoaded = true;
     websiteFields.disabled = false;
-  } catch (error) { websiteResult.textContent = String(error?.message || error); }
+  } catch (error) {
+    websiteCurrent.textContent = "当前：无法读取访问规则";
+    websiteResult.textContent = String(error?.message || error);
+  } finally { websiteLoading = false; }
 }
 el("website-form").onsubmit = async event => {
   event.preventDefault();
@@ -107,7 +118,7 @@ el("website-form").onsubmit = async event => {
       enabled: websiteEnabled.checked, domains: websiteDomains.value.split("\n")
     });
     showRules(rules);
-    websiteResult.textContent = rules.enabled ? "白名单已生效，允许 " + rules.domains.length + " 个域名。" : "已保存，网站访问已开放。";
+    websiteResult.textContent = "访问规则已保存。";
   } catch (error) { websiteResult.textContent = String(error?.message || error); }
   finally { websiteFields.disabled = false; }
 };

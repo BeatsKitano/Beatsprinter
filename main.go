@@ -23,6 +23,14 @@ import (
 //go:embed frontend/*.js frontend/*.html frontend/*.css frontend/*.png frontend/icons.svg frontend/print-licenses.txt
 var files embed.FS
 
+// 专为 macOS 菜单栏绘制的透明矢量模板。AppKit 在普通、深色及选中状态下自动着色。
+//
+//go:embed build/darwin/menu-printer.svg
+var menuPrinter []byte
+
+//go:embed build/darwin/menu-printer-active.svg
+var menuPrinterActive []byte
+
 type Desktop struct {
 	clearMu      sync.Mutex
 	clearContext context.Context
@@ -175,25 +183,55 @@ func showConsole() {
 	window.Show().Focus()
 }
 
+// 托盘菜单独立于主窗口，查看版本、打开窗口和退出是三个独立的操作。
+func trayMenu(quit func()) *application.Menu {
+	menu := application.NewMenu()
+	// 版本取自安装包，查看菜单时无需打开控制台或联网。普通禁用项也兼容旧版 macOS。
+	if version, err := buildVersion(); err == nil {
+		menu.Add("Beatsprinter v" + version).SetEnabled(false)
+		menu.AddSeparator()
+	}
+	menu.Add("打开 Beatsprinter").OnClick(func(*application.Context) { showConsole() })
+	menu.AddSeparator()
+	menu.Add("退出 Beatsprinter").OnClick(func(*application.Context) { quit() })
+	return menu
+}
+
 // 关闭按钮只隐藏窗口。后台 HTTP 服务与任务队列由应用持有，明确退出时统一释放。
-func setupTray(app *application.App, window *application.WebviewWindow, icon []byte) *application.SystemTray {
+func setupTray(app *application.App, window *application.WebviewWindow, icon []byte) (func(bool), error) {
 	window.RegisterHook(events.Common.WindowClosing, func(event *application.WindowEvent) {
 		event.Cancel()
 		window.Hide()
 	})
 	tray := app.SystemTray.New()
-	tray.SetIcon(icon)
+	idle := icon
+	var active []byte
+	setIcon := tray.SetIcon
+	if runtime.GOOS == "darwin" {
+		idle, active = menuPrinter, menuPrinterActive
+		setIcon = tray.SetTemplateIcon
+	} else {
+		var err error
+		active, err = badgedTrayIcon(icon)
+		if err != nil {
+			return nil, err
+		}
+	}
+	setIcon(idle)
 	tray.SetTooltip("Beatsprinter 打印助手")
-	menu := app.NewMenu()
-	menu.Add("打开 Beatsprinter").OnClick(func(*application.Context) { showConsole() })
-	menu.AddSeparator()
-	menu.Add("退出 Beatsprinter").OnClick(func(*application.Context) { app.Quit() })
-	tray.SetMenu(menu)
+	tray.SetMenu(trayMenu(app.Quit))
 	// macOS 菜单栏单击展开菜单；Windows 左键直接打开，右键由 Wails 展开菜单。
 	if runtime.GOOS == "windows" {
 		tray.OnClick(showConsole)
 	}
-	return tray
+	// 初始图标、接单闪动和恢复共用同一种绘制方式，菜单栏随时可以切换外观。
+	return func(activePhase bool) {
+		if activePhase {
+			setIcon(active)
+		} else {
+			setIcon(idle)
+		}
+	}, nil
 }
 
 func main() {
@@ -236,22 +274,14 @@ func run() error {
 	window := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name: consoleWindowName, Title: "Beatsprinter", URL: "/", Width: 900, Height: 600, MinWidth: 400, MinHeight: 400,
 	})
-	tray := setupTray(app, window, icon)
+	setIcon, err := setupTray(app, window, icon)
+	if err != nil {
+		return err
+	}
 	if desktop.store != nil {
-		badged, err := badgedTrayIcon(icon)
-		if err != nil {
-			return err
-		}
 		// 原生托盘就绪后才绘制。隐藏窗口不会影响接单或托盘提示。
 		notify := func(printers []string) {
 			app.Event.Emit("job:received", map[string][]string{"printers": printers})
-		}
-		setIcon := func(active bool) {
-			if active {
-				tray.SetIcon(badged)
-			} else {
-				tray.SetIcon(icon)
-			}
 		}
 		app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
 			activity.start(desktop.store.Arrivals(), notify, setIcon)

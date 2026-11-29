@@ -116,19 +116,21 @@ wails3 build
 
 Wails 3.1 的 YAML 构建需要此开关，成功后可在构建日志的 Output 区找到产物。自行构建的应用供本地验证，面向用户分发时需要单独完成签名和平台验收。
 
-关闭主窗口后，助手常驻托盘并继续处理打印任务。macOS 点菜单栏蓝鲸图标，选「打开 Beatsprinter」或「退出 Beatsprinter」。Windows 单击通知区域蓝鲸图标打开窗口，右键选择退出。退出助手会停止本地打印服务。
+关闭主窗口后，助手常驻托盘并继续处理打印任务。macOS 单击菜单栏的单色打印机图标，菜单首行显示当前安装版本。如需操作，可选「打开 Beatsprinter」或「退出 Beatsprinter」。Windows 单击通知区域蓝鲸图标打开窗口，右键选择退出。退出助手会停止本地打印服务。
+
+![macOS 菜单栏图标示意：浅色和深色各展示空闲、接单两种状态](docs/images/macos-menu-bar.png)
 
 ### 在助手中识别打印机和试打
 
-**手动清空任务。** 在桌面「打印机」页点「清空任务」，核对范围后点「确认清空」。该操作涵盖所有打印机，会取消助手中尚未提交的任务、移除历史记录，并请求系统取消仍在队列中、归属可验证的助手作业。打开确认窗口后新收到的任务会保留。已经送进打印机的纸张可能继续出纸。旧版作业缺少可核实标识时，可点「查看系统队列」手动处理。只在桌面提供此操作。
+**手动清空任务。** 在桌面「打印机」页打开「更多（⋯）→ 清空任务」，核对范围后点「确认清空」。该操作涵盖所有打印机，会取消助手中尚未提交的任务、移除历史记录，并请求系统取消仍在队列中、归属可验证的助手作业。打开确认窗口后新收到的任务会保留。已经送进打印机的纸张可能继续出纸。旧版作业缺少可核实标识时，可点「查看系统队列」手动处理。只在桌面提供此操作。
 
 ![在打印机页预览清理范围并确认清空](docs/images/clear-tasks.png)
 
 在侧栏选择「打印机」，勾选一台或多台设备，再点右上角的「打印测试页」。每台选中设备各收到一份四语 PDF，含中文、英文、日文、法文的 5、7.5、10.5 pt 字样及 20 mm 标尺。样张内容尺寸为 60 × 40 mm，输出纸型由驱动决定。安装或更换打印机后可刷新列表。
 
-列表可见时，连接提示在每次查询结束 5 秒后刷新。USB 设备可按身份核对，驱动信息不足时显示「未知」。在线、离线和未知均可勾选。接收新任务时，对应打印机行短暂亮起，窗口和托盘也会显示蓝点。
+列表可见时，连接提示在每次查询结束 5 秒后刷新。USB 设备可按身份核对，驱动信息不足时显示「未知」。在线、离线和未知均可勾选。接收新任务时，对应打印机行短暂亮起，窗口显示蓝点，macOS 菜单栏打印机旁的单色圆点短暂闪动，Windows 托盘显示蓝点。
 
-点击某台打印机的「最近任务」时间可打开该设备最多 10 条记录，按接单顺序倒序查看。展开记录可看到来源、任务号和回执。助手整体保留最近 100 条任务，优先清理最早的终态回执。终态起 30 天的去重期内，已清理的任务同号重试会返回 HTTP 410。
+点击某台打印机的「最近任务」时间，从窗口顶部展开该设备最多 10 条记录，点「完成」返回列表。记录按接单顺序倒序查看。展开记录可看到来源、任务号和回执。助手整体保留最近 100 条任务，优先清理最早的终态回执。终态起 30 天的去重期内，已清理的任务同号重试会返回 HTTP 410。
 
 启动时会向 GitHub 查询本项目的最新正式版本。在「设置 → 软件更新 → 检查更新」可随时重新检测，有新版时可打开 GitHub 下载页。更新检查使用公开 API，无需登录。
 
@@ -238,21 +240,23 @@ go run .
 
 Add the Go binary installation directory to PATH. To build for the current platform, run `WAILS_EXP_USE_WAKE=1 wails3 build` on macOS. On Windows PowerShell, set `$env:WAILS_EXP_USE_WAKE = '1'` and run `wails3 build`. Wails 3.1 requires the flag for YAML projects. The Output section lists the resulting application. Local builds are intended for evaluation. Distribution requires signing and platform acceptance testing.
 
-Closing the window keeps the assistant running and processing print jobs. On macOS, click the whale in the menu bar and choose **打开 Beatsprinter** (Open) or **退出 Beatsprinter** (Quit). On Windows, click the notification area icon to reopen the window or right-click to quit. Quitting stops the local print service.
+Closing the window keeps the assistant running and processing print jobs. On macOS, click the monochrome printer in the menu bar to see the installed version on the first line. To open or quit the app, choose **打开 Beatsprinter** (Open) or **退出 Beatsprinter** (Quit). On Windows, click the notification area icon to reopen the window or right-click to quit. Quitting stops the local print service.
+
+![macOS menu bar icon preview, showing idle and activity in light and dark appearances](docs/images/macos-menu-bar.png)
 
 ### Find printers and print a test page
 
 Choose **打印机** (Printers) in the sidebar, select one or more devices and click **打印测试页** (Print test page) in the toolbar. Each selected device receives one PDF with Chinese, English, Japanese and French samples at 5, 7.5 and 10.5 pt and a 20 mm ruler. The test artwork is 60 × 40 mm and uses the driver-selected stock. Refresh the list after adding or changing printers.
 
-Connection hints refresh five seconds after each check while the list is visible. A USB identity can confirm attachment. Where the driver provides insufficient evidence, the state is unknown. Printers in any state can be selected. When the assistant accepts a job, the corresponding printer row briefly lights up and the window and tray show a blue activity dot.
+Connection hints refresh five seconds after each check while the list is visible. A USB identity can confirm attachment. Where the driver provides insufficient evidence, the state is unknown. Printers in any state can be selected. When the assistant accepts a job, the corresponding printer row briefly lights up and the window shows a blue activity dot. The macOS menu bar printer pulses a monochrome dot that follows the system appearance. The Windows tray pulses a blue dot.
 
-**Clear print tasks manually.** In the desktop Printers view, choose **清空任务** (Clear tasks), review the scope, then confirm. This covers all printers. It cancels pending assistant work, clears local history and asks the OS to cancel outstanding jobs that the assistant can identify as its own. Jobs accepted after the confirmation window opened are preserved. Pages already in the printer may still print. Use **查看系统队列** (View system queues) for older jobs whose ownership cannot be verified. This operation is available only in the desktop app.
+**Clear print tasks manually.** In the desktop Printers view, choose **更多（⋯）→ 清空任务** (More → Clear tasks), review the scope, then confirm. This covers all printers. It cancels pending assistant work, clears local history and asks the OS to cancel outstanding jobs that the assistant can identify as its own. Jobs accepted after the confirmation window opened are preserved. Pages already in the printer may still print. Use **查看系统队列** (View system queues) for older jobs whose ownership cannot be verified. This operation is available only in the desktop app.
 
 ![Desktop confirmation showing which print tasks will be cleared](docs/images/clear-tasks.png)
 
 ![A printer’s recent jobs in dark mode, with one receipt expanded](docs/images/printer-history.png)
 
-Click the **最近任务** (Latest job) time to see up to ten of that printer’s most recently accepted jobs. Expand a record for its origin, ID and receipt. The assistant retains up to 100 jobs across all printers, preserving active work and evicting the oldest terminal receipts first. Within the 30-day deduplication window, retrying an evicted job returns HTTP 410.
+Click the **最近任务** (Latest job) time to see up to ten of that printer’s most recently accepted jobs. The history sheet slides down from the top of the window. Expand a record for its origin, ID and receipt, then choose **完成** (Done) or press Esc. The assistant retains up to 100 jobs across all printers, preserving active work and evicting the oldest terminal receipts first. Within the 30-day deduplication window, retrying an evicted job returns HTTP 410.
 
 At startup, Beatsprinter checks the latest stable GitHub Release. Use **Settings → Software update → Check for updates** to check again and open the release page when an update is available. No account is required.
 

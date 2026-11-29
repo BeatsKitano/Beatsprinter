@@ -91,10 +91,12 @@ export function setupPrinterTable(call, refreshState) {
     openId = id;
     historySignature = null;
     el("jobs").replaceChildren();
-    el("history-printer").textContent = rows.get(id).name.textContent;
+    const printer = el("history-printer");
+    printer.textContent = rows.get(id).name.textContent;
+    printer.title = printer.textContent;
     renderHistory();
     dialog.showModal();
-    // 先提交初始样式，再淡入面板和遮罩；入场途中点击关闭可从当前位置反向过渡。
+    // 先布置标题栏上方的初始位置；入场途中关闭时，面板可从当前位置收回。
     dialog.getBoundingClientRect();
     dialog.classList.add("history-visible");
     el("jobs").scrollTop = 0;
@@ -151,13 +153,15 @@ export function setupPrinterTable(call, refreshState) {
     connection.append(state);
     const latest = node("td");
     const link = node("button", "", "history-link");
+    const linkLabel = node("span");
+    link.append(linkLabel);
     link.type = "button";
     link.setAttribute("aria-haspopup", "dialog");
     link.setAttribute("aria-controls", "history-dialog");
     link.onclick = () => openHistory(id);
     latest.append(link);
     row.append(selection, device, connection, latest);
-    return {row, check, number, name, state, link, timer: 0};
+    return {row, check, number, name, state, link, linkLabel, timer: 0};
   }
 
   // 复用同一台设备的 DOM。后台轮询不会打断键盘勾选、任务弹窗或行上的动画。
@@ -194,8 +198,10 @@ export function setupPrinterTable(call, refreshState) {
         parts.state.dataset.state = archived ? "archived" : "unknown";
       }
       const latest = history.get(id)?.[0];
-      parts.link.textContent = latest ? timeLabel(acceptedDate(latest)) : "暂无记录";
-      parts.link.setAttribute("aria-label", name + " 的最近打印记录");
+      const lastPrint = latest ? timeLabel(acceptedDate(latest)) : "暂无记录";
+      parts.linkLabel.textContent = lastPrint;
+      parts.link.title = lastPrint;
+      parts.link.setAttribute("aria-label", name + " 的最近打印记录，" + lastPrint);
       if (body.children[index] !== parts.row) body.insertBefore(parts.row, body.children[index] || null);
     });
     showSelection();
@@ -245,7 +251,7 @@ export function setupPrinterTable(call, refreshState) {
       listReady = true;
       const ids = new Set(devices.map(device => device.id));
       for (const id of selected) if (!ids.has(id)) selected.delete(id);
-      el("printer-count").textContent = devices.length + " 台";
+      el("printer-count").textContent = devices.length + " 台打印机";
       notice.textContent = devices.length ? "" : "未发现打印机。请在系统中添加打印机后刷新。";
       reconcileRows();
       refreshConnections();
