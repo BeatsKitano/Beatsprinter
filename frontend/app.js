@@ -1,4 +1,5 @@
 import { Call, Events } from "/wails/runtime.js";
+import { watchPrinterStatus } from "./printer-status.js";
 const el = (id) => document.getElementById(id);
 const labels = {
   queued: "已接单",
@@ -125,6 +126,18 @@ async function refresh() {
 // 每一行固定绑定自己的队列 ID。刷新和提交期间锁定相应操作，防止选错队列或重复接单。
 const refreshButton = el("refresh-printers");
 const receipt = el("test-receipt");
+let indicators = new Map();
+const refreshConnections = watchPrinterStatus(
+  () => Call.ByName("main.Desktop.PrinterStatuses"),
+  statuses => {
+    for (const [id, indicator] of indicators) {
+      const printer = statuses.get(id);
+      indicator.textContent = printer?.statusLabel || "未知";
+      indicator.dataset.state = printer?.status || "unknown";
+    }
+  },
+  () => indicators.size > 0 && !home.hidden,
+);
 async function loadPrinters() {
   refreshButton.disabled = true;
   const list = el("printers");
@@ -133,7 +146,7 @@ async function loadPrinters() {
   notice.textContent = "正在查找打印机…";
   try {
     const printers = await Call.ByName("main.Desktop.Printers");
-    const indicators = new Map();
+    indicators = new Map();
     const rows = printers.map(({ id, name }, index) => {
       const row = node("li", "", "printer-row");
       const button = node("button", "打印测试页");
@@ -161,21 +174,12 @@ async function loadPrinters() {
     });
     list.replaceChildren(...rows);
     el("printer-count").textContent = rows.length ? rows.length + " 台" : "";
-    // 只更新本次创建的文字节点；晚到的响应不能改变按钮、焦点或新列表。
-    if (rows.length) {
-      Call.ByName("main.Desktop.PrinterStatuses").then((statuses) => {
-        for (const printer of statuses) {
-          const indicator = indicators.get(printer.id);
-          if (!indicator) continue;
-          indicator.textContent = printer.statusLabel || "未知";
-          indicator.dataset.state = printer.status;
-        }
-      }).catch(() => { /* 状态获取失败，保留未知。 */ });
-    }
+    refreshConnections();
     notice.textContent = rows.length
       ? ""
       : "未发现打印机。请先在系统中添加打印机，然后刷新列表。";
   } catch (error) {
+    indicators.clear();
     list.replaceChildren();
     notice.textContent = "读取打印机失败：" + String(error?.message || error);
   } finally {
@@ -193,6 +197,7 @@ let homeScroll = 0;
 function goHome() {
   settings.hidden = true;
   home.hidden = false;
+  refreshConnections();
   settingsButton.hidden = false;
   window.scrollTo(0, homeScroll);
   settingsButton.focus({ preventScroll: true });

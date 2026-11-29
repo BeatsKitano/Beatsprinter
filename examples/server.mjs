@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 const files = new Map([
   ["/", ["./index.html", "text/html"]],
   ["/testpage.pdf", ["../internal/bridge/testpage.pdf", "application/pdf"]],
+  ["/printer-status.js", ["../frontend/printer-status.js", "text/javascript"]],
   ["/theme.js", ["../frontend/theme.js", "text/javascript"]],
   ["/style.css", ["../frontend/style.css", "text/css"]],
   ["/icon.png", ["../frontend/icon.png", "image/png"]],

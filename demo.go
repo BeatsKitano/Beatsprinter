@@ -13,7 +13,7 @@ import (
 
 // 仅把显式列出的公开文件交给浏览器。桌面控制台、任务数据库和本机文件均不在静态路由中。
 //
-//go:embed examples/index.html examples/demo.js sdk/client.js internal/bridge/testpage.pdf frontend/icons.svg frontend/style.css frontend/icon.png frontend/theme.js
+//go:embed examples/index.html examples/demo.js sdk/client.js internal/bridge/testpage.pdf frontend/icons.svg frontend/style.css frontend/icon.png frontend/theme.js frontend/printer-status.js
 var demoFiles embed.FS
 
 const demoAddress = "127.0.0.1:17862"
@@ -27,7 +27,8 @@ func demoHandler(host, apiAddress string) http.Handler {
 	})
 	for route, file := range map[string]string{
 		"/{$}": "examples/index.html", "/demo.js": "examples/demo.js",
-		"/theme.js": "frontend/theme.js", "/style.css": "frontend/style.css", "/icon.png": "frontend/icon.png",
+		"/printer-status.js": "frontend/printer-status.js",
+		"/theme.js":          "frontend/theme.js", "/style.css": "frontend/style.css", "/icon.png": "frontend/icon.png",
 		"/icons.svg": "frontend/icons.svg", "/client.js": "sdk/client.js", "/testpage.pdf": "internal/bridge/testpage.pdf",
 	} {
 		mux.HandleFunc("GET "+route, func(w http.ResponseWriter, r *http.Request) {

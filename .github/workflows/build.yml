@@ -20,6 +20,9 @@ jobs:
           go-version: '1.27.4'
       # Go 指令声明最低版本，CI 另外固定精确的补丁号，避免自动切换编译器。
       - run: go version
+      - name: 验证桌面与网页共用的状态刷新逻辑
+        if: runner.os == 'macOS'
+        run: node --test test/printer-status.test.mjs
       - run: go test ./...
       - run: go vet ./...
       - run: go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0

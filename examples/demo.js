@@ -1,4 +1,5 @@
 import { Beatsprinter } from "./client.js";
+import { watchPrinterStatus } from "./printer-status.js";
 const el = (id) => document.getElementById(id);
 // 安装版从本机服务读取 API 地址；独立开发示例使用 SDK 的默认地址。
 const connection = fetch("./connection.json").then(async (response) => {
@@ -24,23 +25,30 @@ function report(job) {
   el("status").textContent =
     job.id + " · " + states[job.state] + (job.detail ? " · " + job.detail : "");
 }
+let options = new Map();
+const refreshConnections = watchPrinterStatus(
+  async () => (await connection).printerStatuses(),
+  statuses => {
+    // 只改选项的文字，保持用户当前选择和正在提交的任务。
+    for (const [id, option] of options) {
+      option.text = option.dataset.name + " · " + (statuses.get(id)?.statusLabel || "未知");
+    }
+  },
+  () => options.size > 0,
+);
 async function refresh() {
   el("print").disabled = true;
   el("printer").replaceChildren();
   const client = await connection;
   const printers = await client.printers();
-  const options = new Map(printers.map(p => [p.id, new Option(p.name + " · 未知", p.id)]));
+  options = new Map(printers.map(p => {
+    const option = new Option(p.name + " · 未知", p.id);
+    option.dataset.name = p.name;
+    return [p.id, option];
+  }));
   el("printer").replaceChildren(...options.values());
   el("print").disabled = !printers.length;
-  // 仅替换选项文字，不设置 value、selected 或 disabled。旧请求也只持有旧节点。
-  if (printers.length) {
-    client.printerStatuses().then((statuses) => {
-      for (const p of statuses) {
-        const option = options.get(p.id);
-        if (option) option.text = p.name + " · " + (p.statusLabel || "未知");
-      }
-    }).catch(() => { /* 不影响选机、打印和查询回执。 */ });
-  }
+  refreshConnections();
   el("status").textContent = printers.length ? "已连接，找到 " + printers.length + " 台打印机。" : "未找到打印机，请在系统中添加打印机后刷新。";
 }
 function action(id, fn) {

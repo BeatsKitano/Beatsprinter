@@ -26,7 +26,7 @@ func TestSettingsAndDemoResources(t *testing.T) {
 		t.Fatalf("设置未能展示服务故障或版本：%+v, %v", s, err)
 	}
 	h := demoHandler(demoAddress, bridge.Address)
-	for path, status := range map[string]int{"/": 200, "/connection.json": 200, "/demo.js": 200, "/client.js": 200, "/icons.svg": 200, "/theme.js": 200, "/style.css": 200, "/icon.png": 200, "/testpage.pdf": 200, "/wails.yaml": 404} {
+	for path, status := range map[string]int{"/": 200, "/connection.json": 200, "/demo.js": 200, "/client.js": 200, "/icons.svg": 200, "/theme.js": 200, "/printer-status.js": 200, "/style.css": 200, "/icon.png": 200, "/testpage.pdf": 200, "/wails.yaml": 404} {
 		r := httptest.NewRequest("GET", "http://"+demoAddress+path, nil)
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
