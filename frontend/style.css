@@ -239,3 +239,7 @@ time { font-variant-numeric: tabular-nums; }
 .integration-code summary { grid-template-columns: 12px 1fr; color: var(--accent); }
 .integration-code pre { overflow-x: auto; padding: 10px; border-radius: 6px; background: var(--bar); user-select: text; }
 #integration-error:empty { display: none; }
+
+/* 技术栈选择器保留原生键盘操作，长示例在代码区内滚动。 */
+#integration-kind { font: inherit; margin-left: 6px; padding: 2px 6px; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 5px; }
+.integration-code pre { max-height: 24rem; }

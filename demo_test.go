@@ -83,6 +83,20 @@ func TestIntegrationArchive(t *testing.T) {
 	}
 }
 
+// 设置里的每种语言都读取发布包的完整源文件，未知种类不应读取本机路径。
+func TestIntegrationExamples(t *testing.T) {
+	desktop := Desktop{}
+	for kind, marker := range map[string]string{"ts": "HTMLFormElement", "react": "useEffect", "vue": "onUnmounted", "js": "client.print("} {
+		source, err := desktop.IntegrationExample(kind)
+		if err != nil || !strings.Contains(source, marker) {
+			t.Fatalf("%s 示例不可用：%v", kind, err)
+		}
+	}
+	if _, err := desktop.IntegrationExample("other"); err == nil {
+		t.Fatal("接受了未注册的示例")
+	}
+}
+
 // 真实 Chrome 打开嵌入页面，通过 SDK 跨域提交 PDF、SVG，再点击按钮查询同一回执。
 // 使用系统队列发现、真实渲染器和独立数据库，仅替换驱动提交边界，避免自动化测试消耗纸张。
 func TestBrowserDemoRoundTrip(t *testing.T) {

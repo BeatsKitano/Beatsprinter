@@ -235,6 +235,30 @@ settingsButton.onclick = async () => {
     el("settings-error").textContent = String(error?.message || error);
   }
 };
+// 按框架展示下载包里的同一份源码，切换时忽略旧请求，避免标题与代码错位。
+const integrationKind = el("integration-kind");
+const integrationSteps = {
+  ts: "把下载包放入 TypeScript 项目的源码目录，保留相对路径。表单中放入名为 printer、print、lookup、receipt 的选择框、提交按钮、普通按钮、输出框，调用 connectPrintForm(form)。页面卸载时调用返回的清理函数。",
+  react: "将下载包放入 React 项目的源码目录，在页面导入 integration/ReactPrint.tsx 并渲染 <ReactPrint />。组件在 useEffect 中绑定打印机，并在卸载时停止刷新。打印和回执逻辑见 TypeScript 示例。",
+  vue: "将下载包放入 Vue 3 项目的源码目录，在页面导入 integration/VuePrint.vue 并渲染 <VuePrint />。组件在 onMounted 中连接，在 onUnmounted 中释放。打印和回执逻辑见 TypeScript 示例。",
+  js: "将下载包部署到网站目录，通过 HTTP(S) 打开 index.html。demo.js 展示选择打印机、设置张数、提交和查询回执的完整流程，无需编译。",
+};
+async function displayIntegration() {
+  const kind = integrationKind.value;
+  el("integration-instructions").textContent = integrationSteps[kind];
+  const source = el("integration-source");
+  source.textContent = "";
+  if (!el("integration-details").open) return;
+  try {
+    const code = await Call.ByName("main.Desktop.IntegrationExample", kind);
+    if (kind === integrationKind.value) source.textContent = code;
+  } catch (error) {
+    if (kind === integrationKind.value) source.textContent = String(error?.message || error);
+  }
+}
+integrationKind.onchange = displayIntegration;
+el("integration-details").ontoggle = displayIntegration;
+displayIntegration();
 el("integration-download").onclick = async () => {
   el("integration-error").textContent = "";
   try {

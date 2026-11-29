@@ -10,6 +10,53 @@ Beatsprinter 是一款独立的开源浏览器打印助手。网站把 PDF、SVG
 
 从 v0.1.8 起，每版均在 [GitHub Releases](https://github.com/BeatsKitano/Beatsprinter/releases) 提供 macOS Apple Silicon 压缩包、Windows x64 和 Windows ARM64 可执行文件和 SHA-256 清单。Windows 用户可在「设置 → 系统 → 系统信息」查看系统类型，ARM 处理器选择 ARM64，Intel / AMD 64 位处理器选择 x64。维护者在仓库根目录执行 `node scripts/release.mjs archive` 可下载并核对全部版本，原件按版本保存在 `dist/releases/`。
 
+### 图解：从安装到第一张打印任务
+
+**1. 打开助手，找到要使用的打印机。** 名称旁是当前安装版本。列表显示系统里配置的打印机及其连接提示。以下截图使用示例设备名称。
+
+![桌面首页显示 v0.1.14 和三台示例打印机，分别为在线、离线、未知](docs/images/desktop-printers.png)
+
+**2. 打开「设置 → 网页集成说明」。** 默认示例是 TypeScript；也可选择 React、Vue 或原生 JavaScript。「下载示例」会把 SDK、类型声明、组件和样张保存为 ZIP。
+
+![网页集成说明提供下载示例按钮、接入步骤与默认选中的 TypeScript](docs/images/integration-settings.png)
+
+**3. 在设置中点「网页测试」。** 选择打印机、测试内容和张数，点「打印标签」。随后点「查询上次任务」查看回执。即使显示未知，也可以按所选打印机提交。
+
+![网页测试显示打印机选择、份数、打印和查询上次任务按钮](docs/images/browser-print.png)
+
+<a id="print-protocol"></a>
+
+### 网页如何与打印机通信 / How printing works
+
+网页的 JavaScript 在用户浏览器内访问**同一台电脑**的打印助手。网页测试端口默认是 `17862`，只提供示例页面；业务网站和示例页面都通过 `127.0.0.1:17861/v1` 提交任务。下图按一次打印操作从上到下阅读。
+
+```mermaid
+sequenceDiagram
+    participant W as 网页 / Browser SDK
+    participant A as 本机助手 / Local assistant
+    participant D as 系统驱动 / OS spooler
+    participant P as 打印机 / Printer
+    W->>A: GET /v1/printers
+    A-->>W: 打印机名称及 ID / Names and IDs
+    opt 异步连接提示 / Optional status hints
+        W->>A: GET /v1/printers?status=1
+        A-->>W: online / offline / unknown
+    end
+    W->>A: PUT /v1/jobs/{jobId} · PDF / SVG / PNG
+    Note over A: 持久化任务 / Save job locally
+    A-->>W: 202 Accepted · 任务回执 / Receipt
+    A->>D: 合成页面并提交 / Submit prepared document
+    D->>P: 发送打印数据 / Deliver print data
+    W->>A: GET /v1/jobs/{jobId}
+    A-->>W: 任务状态 / Job state
+```
+
+| 步骤 | 网页与助手交换什么 |
+| --- | --- |
+| 选择设备 | `GET /v1/printers` 返回设备 ID 和名称。额外的状态查询独立运行，用户可以直接点打印。 |
+| 提交任务 | 网页先保存业务任务号，再通过 `PUT` 发送二进制文档。SDK 在请求头携带 MIME 类型、经过 URL 编码的打印机 ID（`X-Printer`）、毫米宽高（`X-Width-mm`、`X-Height-mm`）和份数（`X-Copies`）。 |
+| 核对结果 | HTTP 202 表示助手已接单。`submitted` 表示系统打印服务已接收；实际出纸由驱动和设备完成。`uncertain` 时先核对实物和系统队列，再决定是否补打。 |
+
 ### 运行与构建
 
 使用 **Go 1.27.4 和 Wails v3.1.0**。macOS 构建需要 Xcode 命令行工具，Windows 10/11 桌面界面需要 WebView2 Runtime。PDF 输入直接由 Go 处理；SVG 和 PNG 转 PDF 需要本机可用的 Chrome 或 Edge。桌面前端已嵌入程序。内置网页测试也随应用提供。
@@ -56,6 +103,39 @@ Wails 3.1 的 YAML 构建需要此开关，成功后可在构建日志的 Output
 
 业务网站可直接导入 [浏览器 SDK](sdk/client.js)，集成方式见[完整示例](examples/demo.js)。助手运行期间，任何能连接到该回环服务的网站都可以枚举队列并提交任务。浏览器自身可能要求用户允许本地网络访问。
 
+### 网页集成（TypeScript 优先）
+
+从设置下载示例，保留包内相对目录。TypeScript、React 和 Vue 用户将文件放入现有项目的源码目录，例如 `src/beatsprinter/`；原生 JS 用户直接部署静态文件。框架示例沿用项目本身的构建工具。
+
+| 接入方式 | 在项目中使用 | 示例源码 |
+| --- | --- | --- |
+| **TypeScript** | 在表单挂载后调用 `connectPrintForm(form)`，卸载时调用返回的清理函数。SDK 和状态选择器附带 `.d.ts`。 | [表单逻辑](examples/integration/print-form.ts) |
+| **React · TSX** | 导入下方组件并渲染 `<ReactPrint />`。组件使用 `useEffect` 管理连接和清理，支持 Strict Mode。 | [ReactPrint.tsx](examples/integration/ReactPrint.tsx) |
+| **Vue 3 · TypeScript** | 在 `<script setup lang="ts">` 中导入组件，在模板中使用 `<VuePrint />`。挂载后连接，卸载时停止刷新。 | [VuePrint.vue](examples/integration/VuePrint.vue) |
+| **原生 JavaScript** | 通过 HTTP(S) 打开包里的 `index.html` 即可使用。也可用 `<script type="module">` 引入 SDK 和选择器。 | [页面](examples/index.html) · [交互代码](examples/demo.js) |
+
+**TypeScript 表单示例**（假设入口脚本位于 `src/`）
+
+```html
+<form id="print-form">
+  <label>打印机 <select name="printer"></select></label>
+  <button name="print" type="submit" disabled>打印测试页</button>
+  <button name="lookup" type="button">查询回执</button>
+  <output name="receipt" aria-live="polite"></output>
+</form>
+```
+
+```ts
+import { connectPrintForm } from "./beatsprinter/integration/print-form";
+const form = document.querySelector<HTMLFormElement>("#print-form");
+if (form) {
+  const disconnect = connectPrintForm(form);
+  // 在业务页面的卸载回调中调用 disconnect()。
+}
+```
+
+React 页面导入 `import ReactPrint from "./beatsprinter/integration/ReactPrint";`。Vue 页面导入 `import VuePrint from "./beatsprinter/integration/VuePrint.vue";`。两者都调用上面的 TypeScript 表单逻辑，打印按钮在用户点击时才提交。替换样张时，给 `client.print()` 传入业务文档的 Blob、毫米宽高和份数；首次提交前保存 `jobId`，用 `client.status(jobId)` 查询回执。三种连接状态都允许选择打印机。
+
 ### 尺寸、清晰度与出纸
 
 - 模板宽高使用毫米。助手优先采用目标驱动报告的纸型尺寸，无法取得尺寸时采用本单模板尺寸。内容左上对齐并按原尺寸合成，超出当前页的部分裁切，较大的页面留白。换卷后由用户在驱动中选择实际纸型，由设备处理间隙。
@@ -73,6 +153,22 @@ Wails 3.1 的 YAML 构建需要此开关，成功后可在构建日志的 Output
 Beatsprinter is an independent, open-source browser print assistant. Websites send PDF, SVG or PNG documents to a local Go service. Users inspect jobs in a Wails desktop window. Labels and office documents print through the configured operating-system queues.
 
 Starting with v0.1.8, each release on [GitHub Releases](https://github.com/BeatsKitano/Beatsprinter/releases) includes a macOS Apple Silicon ZIP, native Windows x64 and ARM64 executables, and SHA-256 checksums. Check **Settings → System → About → System type** on Windows to choose the matching download. Maintainers can run `node scripts/release.mjs archive` from a clone to download, verify and retain each version in `dist/releases/`.
+
+### Illustrated quick start
+
+1. Open the desktop assistant and find the intended printer. The installed version appears beside the Beatsprinter name. The screenshots use sample devices.
+
+   ![Desktop printer list with installed version and online, offline and unknown status hints](docs/images/desktop-printers.png)
+
+2. Open **Settings → 网页集成说明** (Web integration). Choose TypeScript, React, Vue or JavaScript, then **下载示例** (Download example) to get the SDK, typed examples and sample PDF.
+
+   ![Integration settings showing the download button and the TypeScript-first selector](docs/images/integration-settings.png)
+
+3. Choose **网页测试** (Web test), select a printer, choose the document and copy count, then click **打印标签** (Print). Use **查询上次任务** to check the receipt.
+
+   ![Browser demo with printer, document, copies, print button and receipt lookup](docs/images/browser-print.png)
+
+**Communication.** Follow the [bilingual sequence diagram](#print-protocol) above. JavaScript in the user's browser calls the local API at `http://127.0.0.1:17861/v1`. The demo UI uses a separate port (normally 17862). Printer discovery and optional status checks are separate requests. The SDK sends a binary PDF, SVG or PNG with the selected printer ID, dimensions in millimetres and copies to `PUT /jobs/{jobId}`. HTTP 202 acknowledges local acceptance. To follow the job, use `GET /jobs/{jobId}` from the same origin. A submitted receipt means that the OS accepted the job. If the result is uncertain, check the OS queue and physical output before reprinting.
 
 ### Run and build
 
@@ -106,6 +202,19 @@ At startup, Beatsprinter checks the latest stable GitHub Release. Use **Settings
 In Settings, open **网页集成说明** (Web integration) and choose **下载示例** (Download example). Extract the ZIP to a directory on your website and serve index.html over HTTP(S). Use `bindPrinterSelect(client, select)` and call `refresh()` to show printer names with automatically updated online, offline or unknown hints. Call `dispose()` when unmounting.
 
 Integrate the [browser SDK](sdk/client.js) using the [working example](examples/demo.js). Any website that can reach the running local assistant can list queues and submit jobs. Browsers may ask permission for a secure website to access a local network service.
+
+### Web integration (TypeScript first)
+
+Download the example from Settings. Keep the archive layout and copy it under your project’s source tree (for example, `src/beatsprinter/`). React and Vue use your existing framework build. The plain JavaScript example works directly over HTTP(S).
+
+| Integration | Getting started | Source |
+| --- | --- | --- |
+| **TypeScript** | Bind a form after its DOM is ready using `connectPrintForm(form)`. Call its returned cleanup function on unmount. The SDK and printer selector ship with type declarations. | [Typed form, print and receipt lookup](examples/integration/print-form.ts) |
+| **React · TSX** | Import the default export from `./beatsprinter/integration/ReactPrint` and render `<ReactPrint />`. The effect mounts the picker and cleans it up on unmount. | [React component](examples/integration/ReactPrint.tsx) |
+| **Vue 3 · TypeScript** | Import the default export from `./beatsprinter/integration/VuePrint.vue` in `<script setup lang="ts">` and render `<VuePrint />`. The component uses mounted and unmounted hooks. | [Vue component](examples/integration/VuePrint.vue) |
+| **Plain JavaScript** | Serve the extracted `index.html` from your site. Its ES module lists printers, submits PDF or SVG and checks the last receipt. | [HTML](examples/index.html) · [JavaScript](examples/demo.js) |
+
+Use a select named `printer`, submit button named `print`, ordinary button named `lookup`, and output named `receipt` in the TypeScript form. To print your own content pass a Blob, dimensions in millimetres and the copy count to `client.print()`. Save the job ID before submitting and use `client.status(jobId)` to reconcile a missing receipt. Online, offline and unknown are informational only.
 
 ### Print behavior and verification
 

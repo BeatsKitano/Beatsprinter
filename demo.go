@@ -15,7 +15,7 @@ import (
 
 // 仅把显式列出的公开文件交给浏览器。桌面控制台、任务数据库和本机文件均不在静态路由中。
 //
-//go:embed examples/index.html examples/demo.js sdk/client.js internal/bridge/testpage.pdf frontend/icons.svg frontend/style.css frontend/icon.png frontend/theme.js frontend/printer-status.js
+//go:embed examples/index.html examples/demo.js examples/integration/* sdk/client.js sdk/client.d.ts frontend/printer-status.d.ts internal/bridge/testpage.pdf frontend/icons.svg frontend/style.css frontend/icon.png frontend/theme.js frontend/printer-status.js
 var demoFiles embed.FS
 
 const demoAddress = "127.0.0.1:17862"
@@ -25,6 +25,10 @@ var demoAssets = map[string]string{
 	"/printer-status.js": "frontend/printer-status.js",
 	"/theme.js":          "frontend/theme.js", "/style.css": "frontend/style.css", "/icon.png": "frontend/icon.png",
 	"/icons.svg": "frontend/icons.svg", "/client.js": "sdk/client.js", "/testpage.pdf": "internal/bridge/testpage.pdf",
+	"/client.d.ts": "sdk/client.d.ts", "/printer-status.d.ts": "frontend/printer-status.d.ts",
+	"/integration/print-form.ts":  "examples/integration/print-form.ts",
+	"/integration/ReactPrint.tsx": "examples/integration/ReactPrint.tsx",
+	"/integration/VuePrint.vue":   "examples/integration/VuePrint.vue",
 }
 
 // 下载包复用网页测试的真实文件。配置指向浏览器所在电脑的助手，放在网站子目录也可运行。
@@ -125,4 +129,15 @@ func (d *Desktop) OpenIntegrationKit() error {
 		return fmt.Errorf("网页测试服务未启动")
 	}
 	return application.Get().Browser.OpenURL(d.demoURL + "integration.zip")
+}
+
+// 设置页只接受四个公开示例的名称，代码作为文本显示，与下载包使用相同的源文件。
+func (d *Desktop) IntegrationExample(kind string) (string, error) {
+	files := map[string]string{"ts": "/integration/print-form.ts", "react": "/integration/ReactPrint.tsx", "vue": "/integration/VuePrint.vue", "js": "/demo.js"}
+	route, ok := files[kind]
+	if !ok {
+		return "", fmt.Errorf("找不到此接入方式")
+	}
+	source, err := demoFiles.ReadFile(demoAssets[route])
+	return string(source), err
 }
