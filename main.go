@@ -10,11 +10,13 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"time"
 
 	"github.com/BeatsKitano/Beatsprinter/internal/bridge"
 	"github.com/BeatsKitano/Beatsprinter/internal/printing"
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
 )
 
 //go:embed frontend/*.js frontend/*.html frontend/*.css frontend/*.png
@@ -114,20 +116,67 @@ func (d *Desktop) PrintTestPage(printer string) (bridge.Job, error) {
 	return job, err
 }
 
+const consoleWindowName = "console"
+
+// 托盘和重复启动都唤回同一个控制台，同时保留用户之前的窗口位置和最大化状态。
+func showConsole() {
+	window, ok := application.Get().Window.GetByName(consoleWindowName)
+	if !ok {
+		return // 首次启动尚未创建窗口，稍后会由正常启动流程显示。
+	}
+	if window.IsMinimised() {
+		window.UnMinimise()
+	}
+	window.Show().Focus()
+}
+
+// 关闭按钮只隐藏窗口。后台 HTTP 服务与任务队列由应用持有，明确退出时统一释放。
+func setupTray(app *application.App, window *application.WebviewWindow, icon []byte) {
+	window.RegisterHook(events.Common.WindowClosing, func(event *application.WindowEvent) {
+		event.Cancel()
+		window.Hide()
+	})
+	tray := app.SystemTray.New()
+	tray.SetIcon(icon)
+	tray.SetTooltip("Beatsprinter 打印助手")
+	menu := app.NewMenu()
+	menu.Add("打开 Beatsprinter").OnClick(func(*application.Context) { showConsole() })
+	menu.AddSeparator()
+	menu.Add("退出 Beatsprinter").OnClick(func(*application.Context) { app.Quit() })
+	tray.SetMenu(menu)
+	// macOS 菜单栏单击展开菜单；Windows 左键直接打开，右键由 Wails 展开菜单。
+	if runtime.GOOS == "windows" {
+		tray.OnClick(showConsole)
+	}
+}
+
 func main() {
 	assets, err := fs.Sub(files, "frontend")
 	if err != nil {
 		panic(err)
 	}
 	desktop := &Desktop{}
-	desktop.startup()
-	defer desktop.shutdown()
 	icon, err := files.ReadFile("frontend/icon.png")
 	if err != nil {
 		panic(err)
 	}
-	app := application.New(application.Options{Name: "Beatsprinter", Icon: icon, Services: []application.Service{application.NewService(desktop)}, Assets: application.AssetOptions{Handler: application.BundledAssetFileServer(assets)}, Mac: application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true}})
-	app.Window.NewWithOptions(application.WebviewWindowOptions{Title: "Beatsprinter", URL: "/", Width: 900, Height: 600, MinWidth: 400, MinHeight: 400})
+	app := application.New(application.Options{
+		Name: "Beatsprinter", Icon: icon,
+		Services: []application.Service{application.NewService(desktop)},
+		Assets:   application.AssetOptions{Handler: application.BundledAssetFileServer(assets)},
+		Windows:  application.WindowsOptions{DisableQuitOnLastWindowClosed: true},
+		SingleInstance: &application.SingleInstanceOptions{
+			UniqueID:               "io.github.beatskitano.beatsprinter",
+			OnSecondInstanceLaunch: func(application.SecondInstanceData) { showConsole() },
+		},
+	})
+	// 单实例锁由 Wails 在 New 中取得，第二次启动不会打开数据库、占用端口或创建托盘项。
+	desktop.startup()
+	defer desktop.shutdown()
+	window := app.Window.NewWithOptions(application.WebviewWindowOptions{
+		Name: consoleWindowName, Title: "Beatsprinter", URL: "/", Width: 900, Height: 600, MinWidth: 400, MinHeight: 400,
+	})
+	setupTray(app, window, icon)
 	if err := app.Run(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 	}

@@ -125,4 +125,9 @@ openDemo.onclick = async () => {
 refreshButton.onclick = loadPrinters;
 loadPrinters();
 await refresh();
-setInterval(refresh, 1500);
+// 窗口收起后由 Go 调度器继续打印，界面恢复可见时立即读取最新回执。
+function refreshIfVisible() {
+  if (!document.hidden) refresh();
+}
+document.addEventListener("visibilitychange", refreshIfVisible);
+setInterval(refreshIfVisible, 1500);

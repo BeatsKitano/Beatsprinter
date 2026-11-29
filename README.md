@@ -37,6 +37,8 @@ wails3 build
 
 Wails 3.1 的 YAML 构建需要此开关，成功后可在构建日志的 Output 区找到产物。自行构建的应用供本地验证，面向用户分发时需要单独完成签名和平台验收。
 
+关闭主窗口后，助手常驻托盘并继续处理打印任务。macOS 点菜单栏蓝鲸图标，选「打开 Beatsprinter」或「退出 Beatsprinter」。Windows 单击通知区域蓝鲸图标打开窗口，右键选择退出。退出助手会停止本地打印服务。
+
 ### 在助手中识别打印机和试打
 
 打开桌面窗口即可看到系统发现的队列。更换或添加打印机后点击「刷新列表」。点击目标队列右侧的「打印测试页」会提交一份内置 PDF，包含中文、英文、日文、法文四行样本，每行依次印 5、7.5、10.5 pt（五号），另有 20 mm 标尺，无需打开浏览器。下方「打印任务」可查看回执。驱动纸型优先，60 × 40 mm 是测试内容尺寸。
@@ -81,6 +83,8 @@ go run .
 ```
 
 Add the Go binary installation directory to PATH. To build for the current platform, run `WAILS_EXP_USE_WAKE=1 wails3 build` on macOS. On Windows PowerShell, set `$env:WAILS_EXP_USE_WAKE = '1'` and run `wails3 build`. Wails 3.1 requires the flag for YAML projects. The Output section lists the resulting application. Local builds are intended for evaluation. Distribution requires signing and platform acceptance testing.
+
+Closing the window keeps the assistant running and processing print jobs. On macOS, click the whale in the menu bar and choose **打开 Beatsprinter** (Open) or **退出 Beatsprinter** (Quit). On Windows, click the notification area icon to reopen the window or right-click to quit. Quitting stops the local print service.
 
 ### Find printers and print a test page
 
