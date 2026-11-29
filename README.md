@@ -52,6 +52,8 @@ Wails 3.1 的 YAML 构建需要此开关，成功后可在构建日志的 Output
 3. 选择系统打印队列和四语 PDF 或 SVG，输入 1–100 的整数（默认 1），点击「打印标签」。点击「查询上次任务」可读取同一任务的回执。
 4. 在助手中查看任务状态。若显示“请核对出纸”，先查看实物和系统队列，再决定是否补打。
 
+打开「设置 → 网页集成说明 → 下载示例」，将 ZIP 解压并部署到网站的同一目录，通过 HTTP(S) 打开 index.html。复用其中的 `bindPrinterSelect(client, select)`，调用 `refresh()` 后即可按名称选择打印机并持续看到在线、离线或未知。组件卸载时调用 `dispose()`。
+
 业务网站可直接导入 [浏览器 SDK](sdk/client.js)，集成方式见[完整示例](examples/demo.js)。助手运行期间，任何能连接到该回环服务的网站都可以枚举队列并提交任务。浏览器自身可能要求用户允许本地网络访问。
 
 ### 尺寸、清晰度与出纸
@@ -100,6 +102,8 @@ At startup, Beatsprinter checks the latest stable GitHub Release. Use **Settings
 2. Settings shows the running services, ports, dependencies and release notes. The API listens on loopback port 17861. The demo prefers port 17862 and displays its assigned port if that port is busy.
 3. Choose an installed queue and the multilingual PDF or SVG sample. Enter 1–100 labels (default 1) and click **打印标签** (Print labels). The selected copies are submitted as a single job. Use the lookup button to check its receipt.
 4. Check the job in the desktop app. If its outcome is uncertain, check the physical output and OS queue before deciding whether to reprint.
+
+In Settings, open **网页集成说明** (Web integration) and choose **下载示例** (Download example). Extract the ZIP to a directory on your website and serve index.html over HTTP(S). Use `bindPrinterSelect(client, select)` and call `refresh()` to show printer names with automatically updated online, offline or unknown hints. Call `dispose()` when unmounting.
 
 Integrate the [browser SDK](sdk/client.js) using the [working example](examples/demo.js). Any website that can reach the running local assistant can list queues and submit jobs. Browsers may ask permission for a secure website to access a local network service.
 

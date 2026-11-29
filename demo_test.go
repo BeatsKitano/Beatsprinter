@@ -1,9 +1,11 @@
 package main
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -26,7 +28,7 @@ func TestSettingsAndDemoResources(t *testing.T) {
 		t.Fatalf("设置未能展示服务故障或版本：%+v, %v", s, err)
 	}
 	h := demoHandler(demoAddress, bridge.Address)
-	for path, status := range map[string]int{"/": 200, "/connection.json": 200, "/demo.js": 200, "/client.js": 200, "/icons.svg": 200, "/theme.js": 200, "/printer-status.js": 200, "/style.css": 200, "/icon.png": 200, "/testpage.pdf": 200, "/wails.yaml": 404} {
+	for path, status := range map[string]int{"/": 200, "/connection.json": 200, "/integration.zip": 200, "/demo.js": 200, "/client.js": 200, "/icons.svg": 200, "/theme.js": 200, "/printer-status.js": 200, "/style.css": 200, "/icon.png": 200, "/testpage.pdf": 200, "/wails.yaml": 404} {
 		r := httptest.NewRequest("GET", "http://"+demoAddress+path, nil)
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
@@ -39,6 +41,45 @@ func TestSettingsAndDemoResources(t *testing.T) {
 		if w.Code != http.StatusForbidden {
 			t.Fatalf("接受了外部 Host：%s", path)
 		}
+	}
+}
+
+// 下载的目录可独立部署。逐个比对资源，防止示例遗漏选择器模块或带入桌面私有文件。
+func TestIntegrationArchive(t *testing.T) {
+	data, err := integrationArchive(bridge.Address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(files.File) != len(demoAssets)+1 {
+		t.Fatalf("示例文件数异常：%d", len(files.File))
+	}
+	for route, source := range demoAssets {
+		want, err := demoFiles.ReadFile(source)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := files.Open(strings.TrimPrefix(route, "/"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		content, err := io.ReadAll(got)
+		got.Close()
+		if err != nil || !bytes.Equal(want, content) {
+			t.Fatalf("归档内容不一致：%s", route)
+		}
+	}
+	config, err := files.Open("connection.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer config.Close()
+	content, err := io.ReadAll(config)
+	if err != nil || !strings.Contains(string(content), "http://"+bridge.Address) {
+		t.Fatal("归档的本机服务地址错误")
 	}
 }
 

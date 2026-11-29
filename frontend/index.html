@@ -14,7 +14,7 @@
   <body>
     <header>
       <div class="brand">
-        <img src="./icon.png" alt="" width="32" height="32" /><strong>Beatsprinter</strong>
+        <img src="./icon.png" alt="" width="32" height="32" /><strong>Beatsprinter</strong><small id="brand-version" aria-label="当前版本"></small>
       </div>
       <div class="toolbar">
         <fieldset id="theme-switch">
@@ -44,6 +44,39 @@
           <dt>网页 Demo</dt><dd id="settings-demo"></dd>
         </dl>
         <p id="settings-error" role="alert"></p>
+      </section>
+      <section class="panel" aria-labelledby="integration-title">
+        <div class="section-heading">
+          <h2 id="integration-title"><svg class="icon" aria-hidden="true"><use href="./icons.svg#web"></use></svg>网页集成说明</h2>
+          <button id="integration-download" type="button" disabled><svg class="icon" aria-hidden="true"><use href="./icons.svg#down"></use></svg>下载示例</button>
+        </div>
+        <ol class="integration-steps">
+          <li><strong>连接助手</strong>　让用户在安装了打印机驱动的电脑上打开 Beatsprinter。浏览器询问本地网络权限时选择允许。</li>
+          <li><strong>选择打印机</strong>　解压示例并部署到网站目录，打开其中的 index.html 即可试用。接入自己的页面时，引入 client.js 和 printer-status.js，绑定一个下拉框。</li>
+          <li><strong>提交和查询</strong>　使用所选打印机的 ID、文档和毫米尺寸提交，每次 1–100 份。保留任务号，结果不确定时先查询回执。</li>
+        </ol>
+        <details class="integration-code"><summary><svg class="icon" aria-hidden="true"><use href="./icons.svg#down"></use></svg>查看接入代码</summary>
+          <pre><code>&lt;select id="printer" aria-label="打印机"&gt;&lt;/select&gt;
+&lt;script type="module"&gt;
+import { Beatsprinter } from "./client.js";
+import { bindPrinterSelect } from "./printer-status.js";
+
+const client = new Beatsprinter();
+const select = document.querySelector("#printer");
+const picker = bindPrinterSelect(client, select);
+await picker.refresh(); // 自动显示在线、离线或未知
+
+// 在打印按钮中调用。file 是 PDF、SVG 或 PNG 的 File/Blob。
+// jobId 由业务系统在首次提交前生成并保存。
+async function printFile(jobId, file, width, height) {
+  return client.print({ jobId, printer: select.value,
+    document: file, width, height, copies: 1 });
+}
+// 按任务号查询：await client.status(jobId)
+// 单页应用卸载组件时调用 picker.dispose()
+&lt;/script&gt;</code></pre>
+        </details>
+        <p id="integration-error" role="alert"></p>
       </section>
       <section class="panel" aria-labelledby="dependencies-title">
         <div class="section-heading"><h2 id="dependencies-title"><svg class="icon" aria-hidden="true"><use href="./icons.svg#layers"></use></svg>运行依赖</h2></div>

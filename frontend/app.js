@@ -1,6 +1,9 @@
 import { Call, Events } from "/wails/runtime.js";
 import { watchPrinterStatus } from "./printer-status.js";
 const el = (id) => document.getElementById(id);
+// 版本来自本机安装包，联网检查更新失败时也能显示。
+const showVersion = info => { el("brand-version").textContent = "v" + info.version; };
+Call.ByName("main.Desktop.Settings").then(showVersion).catch(() => {});
 const labels = {
   queued: "已接单",
   preparing: "准备页面",
@@ -215,9 +218,12 @@ settingsButton.onclick = async () => {
   window.scrollTo(0, 0);
   backButton.focus({ preventScroll: true });
   openDemo.disabled = true;
+  el("integration-download").disabled = true;
   el("settings-error").textContent = "";
   try {
     const info = await Call.ByName("main.Desktop.Settings");
+    showVersion(info);
+    el("integration-download").disabled = !info.demoURL;
     el("settings-api").textContent = [info.apiOnline ? "运行中" : "未启动", info.apiBase, info.apiError].filter(Boolean).join(" · ");
     el("settings-demo").textContent = info.demoURL ? "运行中 · " + info.demoURL : "未启动 · " + (info.demoError || info.apiError || "打印服务尚未就绪");
     openDemo.disabled = !info.demoURL || !info.apiOnline;
@@ -227,6 +233,14 @@ settingsButton.onclick = async () => {
     el("settings-version").textContent = "Beatsprinter " + info.version + " · " + info.platform + " · API v" + info.protocol;
   } catch (error) {
     el("settings-error").textContent = String(error?.message || error);
+  }
+};
+el("integration-download").onclick = async () => {
+  el("integration-error").textContent = "";
+  try {
+    await Call.ByName("main.Desktop.OpenIntegrationKit");
+  } catch (error) {
+    el("integration-error").textContent = String(error?.message || error);
   }
 };
 openDemo.onclick = async () => {

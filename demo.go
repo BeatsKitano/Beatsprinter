@@ -1,6 +1,8 @@
 package main
 
 import (
+	"archive/zip"
+	"bytes"
 	"embed"
 	"encoding/json"
 	"fmt"
@@ -18,6 +20,43 @@ var demoFiles embed.FS
 
 const demoAddress = "127.0.0.1:17862"
 
+var demoAssets = map[string]string{
+	"/index.html": "examples/index.html", "/demo.js": "examples/demo.js",
+	"/printer-status.js": "frontend/printer-status.js",
+	"/theme.js":          "frontend/theme.js", "/style.css": "frontend/style.css", "/icon.png": "frontend/icon.png",
+	"/icons.svg": "frontend/icons.svg", "/client.js": "sdk/client.js", "/testpage.pdf": "internal/bridge/testpage.pdf",
+}
+
+// 下载包复用网页测试的真实文件。配置指向浏览器所在电脑的助手，放在网站子目录也可运行。
+func integrationArchive(apiAddress string) ([]byte, error) {
+	var buffer bytes.Buffer
+	archive := zip.NewWriter(&buffer)
+	for route, file := range demoAssets {
+		data, err := demoFiles.ReadFile(file)
+		if err != nil {
+			return nil, err
+		}
+		entry, err := archive.Create(route[1:])
+		if err != nil {
+			return nil, err
+		}
+		if _, err := entry.Write(data); err != nil {
+			return nil, err
+		}
+	}
+	entry, err := archive.Create("connection.json")
+	if err != nil {
+		return nil, err
+	}
+	if err = json.NewEncoder(entry).Encode(map[string]string{"endpoint": "http://" + apiAddress}); err != nil {
+		return nil, err
+	}
+	if err = archive.Close(); err != nil {
+		return nil, err
+	}
+	return buffer.Bytes(), nil
+}
+
 func demoHandler(host, apiAddress string) http.Handler {
 	mux := http.NewServeMux()
 	// 页面和 API 分属两个来源。配置由运行中的助手给出，SDK 无需猜测端口。
@@ -25,12 +64,20 @@ func demoHandler(host, apiAddress string) http.Handler {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]string{"endpoint": "http://" + apiAddress})
 	})
-	for route, file := range map[string]string{
-		"/{$}": "examples/index.html", "/demo.js": "examples/demo.js",
-		"/printer-status.js": "frontend/printer-status.js",
-		"/theme.js":          "frontend/theme.js", "/style.css": "frontend/style.css", "/icon.png": "frontend/icon.png",
-		"/icons.svg": "frontend/icons.svg", "/client.js": "sdk/client.js", "/testpage.pdf": "internal/bridge/testpage.pdf",
-	} {
+	mux.HandleFunc("GET /integration.zip", func(w http.ResponseWriter, r *http.Request) {
+		data, err := integrationArchive(apiAddress)
+		if err != nil {
+			http.Error(w, "无法生成集成示例", http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "application/zip")
+		w.Header().Set("Content-Disposition", `attachment; filename="Beatsprinter-web.zip"`)
+		w.Write(data)
+	})
+	for route, file := range demoAssets {
+		if route == "/index.html" {
+			route = "/{$}"
+		}
 		mux.HandleFunc("GET "+route, func(w http.ResponseWriter, r *http.Request) {
 			http.ServeFileFS(w, r, demoFiles, file)
 		})
@@ -70,4 +117,12 @@ func (d *Desktop) OpenWebDemo() error {
 		return fmt.Errorf("网页测试服务未启动：%s", d.demoError)
 	}
 	return application.Get().Browser.OpenURL(d.demoURL)
+}
+
+// 通过操作系统浏览器下载本机内置文件，只打开助手生成的固定地址。
+func (d *Desktop) OpenIntegrationKit() error {
+	if d.demoServer == nil {
+		return fmt.Errorf("网页测试服务未启动")
+	}
+	return application.Get().Browser.OpenURL(d.demoURL + "integration.zip")
 }
