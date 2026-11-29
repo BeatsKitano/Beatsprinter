@@ -12,7 +12,7 @@ Beatsprinter 是一款独立的开源浏览器打印助手。网站把 PDF、SVG
 
 ### 运行与构建
 
-使用 **Go 1.27.4 和 Wails v3.1.0**。macOS 构建需要 Xcode 命令行工具，Windows 10/11 桌面界面需要 WebView2 Runtime。PDF 输入直接由 Go 处理；SVG 和 PNG 转 PDF 需要本机可用的 Chrome 或 Edge。桌面前端已嵌入程序。可选的网页示例使用 Node.js。
+使用 **Go 1.27.4 和 Wails v3.1.0**。macOS 构建需要 Xcode 命令行工具，Windows 10/11 桌面界面需要 WebView2 Runtime。PDF 输入直接由 Go 处理；SVG 和 PNG 转 PDF 需要本机可用的 Chrome 或 Edge。桌面前端已嵌入程序。内置网页测试也随应用提供。
 
 在已克隆的项目目录运行：
 
@@ -43,9 +43,9 @@ Wails 3.1 的 YAML 构建需要此开关，成功后可在构建日志的 Output
 
 ### 从浏览器打印第一张标签
 
-1. 启动助手，然后在另一个终端运行 `node examples/server.mjs`。
-2. 在浏览器打开 `http://127.0.0.1:17862`。网页会自动读取本机队列。
-3. 选择实际安装的打印队列。点击打印会提交一张含 20 mm 标尺的标签。
+1. 打开助手右上角「设置 → 网页测试」，默认浏览器会打开本机示例，无需 Node.js。
+2. 设置中可查看服务状态、地址、端口、依赖和版本说明。打印 API 监听回环端口 17861，Demo 默认 17862，被占用时显示实际分配的端口。
+3. 选择系统打印队列和四语 PDF 或 SVG，点击「打印一张」。点击「查询上次任务」可读取同一任务的回执。
 4. 在助手中查看任务状态。若显示“请核对出纸”，先查看实物和系统队列，再决定是否补打。
 
 业务网站可直接导入 [浏览器 SDK](sdk/client.js)，集成方式见[完整示例](examples/demo.js)。助手运行期间，任何能连接到该回环服务的网站都可以枚举队列并提交任务。浏览器自身可能要求用户允许本地网络访问。
@@ -58,6 +58,8 @@ Wails 3.1 的 YAML 构建需要此开关，成功后可在构建日志的 Output
 
 ### 验证与贡献
 
+本机有可枚举的打印队列和 Chrome 时，`BEATSPRINTER_DEMO_TEST=1 go test -run TestBrowserDemoRoundTrip .` 会在隔离数据库验证浏览器提交与查询，将最终驱动提交替换为测试回执。
+
 `go test ./...` 检查重复提交、站点隔离、崩溃恢复和页面旋转。设置 `BEATSPRINTER_RENDER_TEST=1` 可运行真实浏览器离线渲染测试；安装 Poppler 的 `pdftoppm` 后还会测量 20 mm 标尺并检查裁切。测试均可在无实体打印机的环境运行。硬件兼容性应按操作系统、驱动、打印机和纸张组合记录。
 
 ## English
@@ -68,7 +70,7 @@ Each published version on [GitHub Releases](https://github.com/BeatsKitano/Beats
 
 ### Run and build
 
-Use **Go 1.27.4 and Wails v3.1.0**. Building on macOS requires Xcode Command Line Tools. On Windows 10/11, the desktop UI requires the WebView2 Runtime. PDF input is handled directly in Go. SVG and PNG conversion requires a locally installed Chrome or Edge. The desktop UI is embedded. Node.js is optional and runs the browser demo.
+Use **Go 1.27.4 and Wails v3.1.0**. Building on macOS requires Xcode Command Line Tools. On Windows 10/11, the desktop UI requires the WebView2 Runtime. PDF input is handled directly in Go. SVG and PNG conversion requires a locally installed Chrome or Edge. The desktop UI is embedded. The local browser demo is also bundled.
 
 From a clone of this repository:
 
@@ -86,9 +88,9 @@ Open the desktop app to see the queues discovered by the operating system. Refre
 
 ### Print from a browser
 
-1. Start the assistant. In another terminal run `node examples/server.mjs`.
-2. Open `http://127.0.0.1:17862` in a browser. The page automatically lists the local queues.
-3. Select an installed queue. Clicking Print submits one label containing a 20 mm ruler.
+1. Open **设置 → 网页测试** (Settings → Web test) to launch the bundled demo in your default browser. No Node.js installation is required.
+2. Settings shows the running services, ports, dependencies and release notes. The API listens on loopback port 17861. The demo prefers port 17862 and displays its assigned port if that port is busy.
+3. Choose an installed queue and the multilingual PDF or SVG sample. Print one label, then use the lookup button to check its receipt.
 4. Check the job in the desktop app. If its outcome is uncertain, check the physical output and OS queue before deciding whether to reprint.
 
 Integrate the [browser SDK](sdk/client.js) using the [working example](examples/demo.js). Any website that can reach the running local assistant can list queues and submit jobs. Browsers may ask permission for a secure website to access a local network service.

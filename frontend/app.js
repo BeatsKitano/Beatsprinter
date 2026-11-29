@@ -94,6 +94,34 @@ async function loadPrinters() {
     refreshButton.disabled = false;
   }
 }
+// 设置使用独立查询。端口占用或数据库启动失败时也可以看到地址、版本和错误原因。
+const settings = el("settings-dialog");
+const openDemo = el("open-demo");
+el("settings-button").onclick = async () => {
+  settings.showModal();
+  openDemo.disabled = true;
+  el("settings-error").textContent = "";
+  try {
+    const info = await Call.ByName("main.Desktop.Settings");
+    el("settings-api").textContent = [info.apiOnline ? "运行中" : "未启动", info.apiBase, info.apiError].filter(Boolean).join(" · ");
+    el("settings-demo").textContent = info.demoURL ? "运行中 · " + info.demoURL : "未启动 · " + (info.demoError || info.apiError || "打印服务尚未就绪");
+    openDemo.disabled = !info.demoURL || !info.apiOnline;
+    el("settings-backend").textContent = info.backend;
+    el("settings-webview").textContent = info.webView;
+    el("settings-components").textContent = info.components.join(" · ");
+    el("settings-version").textContent = "Beatsprinter " + info.version + " · " + info.platform + " · API v" + info.protocol;
+    el("settings-notes").textContent = info.notes;
+  } catch (error) {
+    el("settings-error").textContent = String(error?.message || error);
+  }
+};
+openDemo.onclick = async () => {
+  try {
+    await Call.ByName("main.Desktop.OpenWebDemo");
+  } catch (error) {
+    el("settings-error").textContent = String(error?.message || error);
+  }
+};
 refreshButton.onclick = loadPrinters;
 loadPrinters();
 await refresh();

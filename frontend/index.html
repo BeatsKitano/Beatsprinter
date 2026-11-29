@@ -17,10 +17,36 @@
           >Beatsprinter</strong
         >
       </div>
+      <div class="toolbar">
       <div class="service" role="status">
         <i id="indicator"></i><span id="address">正在连接</span>
       </div>
+      <button id="settings-button" type="button" aria-haspopup="dialog">设置</button>
+      </div>
     </header>
+    <dialog id="settings-dialog" aria-labelledby="settings-title">
+      <div class="section-heading"><h1 id="settings-title">设置</h1>
+        <form method="dialog"><button>关闭</button></form>
+      </div>
+      <h2>本地服务</h2>
+      <dl>
+        <dt>打印 API</dt><dd id="settings-api"></dd>
+        <dt>网页 Demo</dt><dd id="settings-demo"></dd>
+      </dl>
+      <button id="open-demo" class="primary" type="button" disabled>网页测试</button>
+      <p>在默认浏览器中选择打印机，提交一张测试标签。</p>
+      <p id="settings-error" role="alert"></p>
+      <h2>运行依赖</h2>
+      <dl>
+        <dt>打印后端</dt><dd id="settings-backend"></dd>
+        <dt>桌面界面</dt><dd id="settings-webview"></dd>
+        <dt>文档渲染</dt><dd>PDF 使用内置引擎；SVG 和 PNG 需要本机安装 Chrome 或 Edge。</dd>
+        <dt>内置组件</dt><dd id="settings-components"></dd>
+      </dl>
+      <h2>版本说明</h2>
+      <strong id="settings-version"></strong>
+      <p id="settings-notes"></p>
+    </dialog>
     <main>
       <section aria-labelledby="printer-title">
         <div class="section-heading">

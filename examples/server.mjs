@@ -3,11 +3,17 @@ import { readFile } from "node:fs/promises";
 // 仅发布示例页面和 SDK；避免静态服务器意外暴露源码、Git 元数据或用户文件。
 const files = new Map([
   ["/", ["./index.html", "text/html"]],
+  ["/testpage.pdf", ["../internal/bridge/testpage.pdf", "application/pdf"]],
   ["/demo.js", ["./demo.js", "text/javascript"]],
   ["/client.js", ["../sdk/client.js", "text/javascript"]],
 ]);
 http
   .createServer(async (req, res) => {
+    if (req.method === "GET" && req.url === "/connection.json") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end("{}");
+      return;
+    }
     const resource = files.get(req.url);
     if (req.method !== "GET" || !resource) {
       res.writeHead(404);

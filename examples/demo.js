@@ -1,6 +1,10 @@
 import { Beatsprinter } from "./client.js";
 const el = (id) => document.getElementById(id);
-const client = new Beatsprinter();
+// 安装版从本机服务读取 API 地址；独立开发示例使用 SDK 的默认地址。
+const connection = fetch("./connection.json").then(async (response) => {
+  if (!response.ok) throw new Error("无法读取本地打印服务地址");
+  return new Beatsprinter(await response.json());
+});
 // 固定毫米画布内绘制 20 mm 标尺。用普通系统字体，示例无需网络下载字体。
 const label = new Blob(
   [
@@ -21,6 +25,9 @@ function report(job) {
     job.id + " · " + states[job.state] + (job.detail ? " · " + job.detail : "");
 }
 async function refresh() {
+  el("print").disabled = true;
+  el("printer").replaceChildren();
+  const client = await connection;
   const printers = await client.printers();
   el("printer").replaceChildren(
     ...printers.map((p) => new Option(p.name, p.id)),
@@ -42,21 +49,31 @@ function action(id, fn) {
 }
 action("refresh", refresh);
 action("print", async () => {
+  // PDF 使用与桌面测试按钮相同的四语样张，但仍通过网页 SDK 提交。
+  const client = await connection;
+  const printer = el("printer").value;
+  let document = label;
+  if (el("format").value === "pdf") {
+    const response = await fetch("./testpage.pdf");
+    if (!response.ok) throw new Error("读取本地测试页失败");
+    document = new Blob([await response.arrayBuffer()], { type: "application/pdf" });
+  }
   const jobId = crypto.randomUUID();
   sessionStorage.setItem("job", jobId);
   report(
     await client.print({
       jobId,
-      printer: el("printer").value,
+      printer,
       width: 60,
       height: 40,
-      document: label,
+      document,
     }),
   );
 });
 action("lookup", async () => {
   const id = sessionStorage.getItem("job");
   if (!id) throw new Error("本标签页还没有提交任务");
+  const client = await connection;
   report(await client.status(id));
 });
 refresh().catch((error) => (el("status").textContent = error.message));

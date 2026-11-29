@@ -185,3 +185,25 @@ button:focus-visible {
 #test-receipt:empty {
   display: none;
 }
+
+/* 原生对话框负责焦点限制、Esc 关闭和关闭后的焦点恢复。 */
+.toolbar { display: flex; align-items: center; gap: 12px; }
+dialog {
+  width: min(540px, calc(100% - 32px));
+  max-height: calc(100% - 32px);
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 22px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 12px 50px #0003;
+}
+dialog::backdrop { background: #0005; }
+dialog h2 { font-size: 16px; margin: 18px 0 6px; }
+dialog dl { margin: 0 0 12px; display: grid; grid-template-columns: auto 1fr; font-size: 13px; }
+dialog dt, dialog dd { margin: 0; padding: 6px 0; border-bottom: 1px solid var(--border); }
+dialog dt { padding-right: 16px; color: var(--muted); }
+dialog dd { overflow-wrap: anywhere; }
+.primary { background: #1262c9; border-color: transparent; color: white; }
+#settings-error { color: var(--danger); }

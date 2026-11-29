@@ -1,0 +1,122 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/BeatsKitano/Beatsprinter/internal/bridge"
+	"github.com/BeatsKitano/Beatsprinter/internal/printing"
+	"github.com/chromedp/chromedp"
+	"github.com/pdfcpu/pdfcpu/pkg/api"
+)
+
+// 桌面启动失败时依然要显示版本、端口和原因。Demo 只公开白名单资源。
+func TestSettingsAndDemoResources(t *testing.T) {
+	d := Desktop{startupError: "端口被占用"}
+	s, err := d.Settings()
+	if err != nil || s.APIOnline || s.APIError != d.startupError || s.Version == "" || s.Notes == "" || !strings.Contains(s.APIBase, bridge.Address) {
+		t.Fatalf("设置未能展示服务故障或版本：%+v, %v", s, err)
+	}
+	h := demoHandler(demoAddress, bridge.Address)
+	for path, status := range map[string]int{"/": 200, "/connection.json": 200, "/demo.js": 200, "/client.js": 200, "/testpage.pdf": 200, "/wails.yaml": 404} {
+		r := httptest.NewRequest("GET", "http://"+demoAddress+path, nil)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != status {
+			t.Errorf("%s 返回 %d", path, w.Code)
+		}
+		r.Host = "external.example"
+		w = httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != http.StatusForbidden {
+			t.Fatalf("接受了外部 Host：%s", path)
+		}
+	}
+}
+
+// 真实 Chrome 打开嵌入页面，通过 SDK 跨域提交 PDF、SVG，再点击按钮查询同一回执。
+// 使用系统队列发现、真实渲染器和独立数据库，仅替换驱动提交边界，避免自动化测试消耗纸张。
+func TestBrowserDemoRoundTrip(t *testing.T) {
+	if os.Getenv("BEATSPRINTER_DEMO_TEST") != "1" {
+		t.Skip("设置 BEATSPRINTER_DEMO_TEST=1 运行浏览器集成测试")
+	}
+	store, err := bridge.Open(filepath.Join(t.TempDir(), "queue.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	var renderer printing.Renderer
+	defer renderer.Close()
+	type submission struct {
+		format        string
+		pages, copies int
+	}
+	submitted := make(chan submission, 2)
+	worker := bridge.NewWorker(store, func(ctx context.Context, opt printing.Options, data []byte) (*printing.Prepared, error) {
+		pdf, err := renderer.Document(ctx, opt, data, opt.Size)
+		if err != nil {
+			return nil, err
+		}
+		pages, err := api.PageCount(ctx, bytes.NewReader(pdf), nil)
+		if err != nil {
+			return nil, err
+		}
+		return &printing.Prepared{Close: func() {}, Submit: func(context.Context) (string, error) {
+			submitted <- submission{opt.Type, pages, opt.Copies}
+			return "本地验证队列", nil
+		}}, nil
+	})
+	defer worker.Close()
+	apiServer := httptest.NewUnstartedServer(nil)
+	apiHost := apiServer.Listener.Addr().String()
+	apiServer.Config.Handler = bridge.NewAPI(store, worker, apiHost)
+	apiServer.Start()
+	defer apiServer.Close()
+	web := httptest.NewUnstartedServer(nil)
+	web.Config.Handler = demoHandler(web.Listener.Addr().String(), apiHost)
+	web.Start()
+	defer web.Close()
+	browser, cancel := chromedp.NewContext(context.Background())
+	defer cancel()
+	ctx, stop := context.WithTimeout(browser, 45*time.Second)
+	defer stop()
+	if _, err := chromedp.Run(ctx, chromedp.Navigate(web.URL)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := chromedp.Run(ctx, chromedp.WaitReady("#print:not([disabled])")); err != nil {
+		t.Fatal("本机需要可枚举的测试队列：", err)
+	}
+	for _, tc := range []struct{ selection, format string }{{"pdf", "application/pdf"}, {"svg", "image/svg+xml"}} {
+
+		_, err := chromedp.Run(ctx, chromedp.Evaluate[bool]("document.querySelector('#format').value='"+tc.selection+"'; document.querySelector('#print').click(); true"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case result := <-submitted:
+			if result != (submission{tc.format, 1, 1}) {
+				t.Fatalf("异常提交：%+v", result)
+			}
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		}
+		// 工作线程持久化完成后，通过示例自己的查询按钮获取回执。
+		for {
+			status, err := chromedp.Run(ctx, chromedp.Evaluate[string]("document.querySelector('#lookup').click(); document.querySelector('#status').textContent"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(status, "已提交系统队列") {
+				break
+			}
+			time.Sleep(40 * time.Millisecond)
+		}
+	}
+}

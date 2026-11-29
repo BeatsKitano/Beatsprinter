@@ -1,0 +1,71 @@
+package main
+
+import (
+	"embed"
+	"encoding/json"
+	"fmt"
+	"net"
+	"net/http"
+
+	"github.com/BeatsKitano/Beatsprinter/internal/bridge"
+	"github.com/wailsapp/wails/v3/pkg/application"
+)
+
+// 仅把这四个公开文件交给浏览器。桌面控制台、任务数据库和本机文件均不在静态路由中。
+//
+//go:embed examples/index.html examples/demo.js sdk/client.js internal/bridge/testpage.pdf
+var demoFiles embed.FS
+
+const demoAddress = "127.0.0.1:17862"
+
+func demoHandler(host, apiAddress string) http.Handler {
+	mux := http.NewServeMux()
+	// 页面和 API 分属两个来源。配置由运行中的助手给出，SDK 无需猜测端口。
+	mux.HandleFunc("GET /connection.json", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]string{"endpoint": "http://" + apiAddress})
+	})
+	for route, file := range map[string]string{
+		"/{$}": "examples/index.html", "/demo.js": "examples/demo.js",
+		"/client.js": "sdk/client.js", "/testpage.pdf": "internal/bridge/testpage.pdf",
+	} {
+		mux.HandleFunc("GET "+route, func(w http.ResponseWriter, r *http.Request) {
+			http.ServeFileFS(w, r, demoFiles, file)
+		})
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Host != host {
+			http.Error(w, "只允许本机地址", http.StatusForbidden)
+			return
+		}
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' http://"+apiAddress+"; frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
+		mux.ServeHTTP(w, r)
+	})
+}
+
+// 开发者可能已经运行了独立示例。此时由系统分配一个空闲回环端口，由设置页显示实际地址。
+func (d *Desktop) startDemo() {
+	listener, err := net.Listen("tcp4", demoAddress)
+	if err != nil {
+		listener, err = net.Listen("tcp4", "127.0.0.1:0")
+	}
+	if err != nil {
+		d.demoError = err.Error()
+		return
+	}
+	host := listener.Addr().String()
+	d.demoURL = "http://" + host + "/"
+	d.demoServer = bridge.Serve(listener, demoHandler(host, bridge.Address))
+}
+
+// 网页地址取自本进程成功绑定的监听器，桌面调用方无需传入任意外部 URL。
+func (d *Desktop) OpenWebDemo() error {
+	if err := d.ready(); err != nil {
+		return err
+	}
+	if d.demoServer == nil {
+		return fmt.Errorf("网页测试服务未启动：%s", d.demoError)
+	}
+	return application.Get().Browser.OpenURL(d.demoURL)
+}

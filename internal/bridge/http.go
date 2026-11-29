@@ -19,6 +19,7 @@ import (
 	"github.com/BeatsKitano/Beatsprinter/internal/printing"
 )
 
+const ProtocolVersion = 1
 const Address = "127.0.0.1:17861"
 
 var jobID = regexp.MustCompile("^[a-zA-Z0-9_-]{1,128}$")
@@ -68,7 +69,7 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.Method == "GET" && r.URL.Path == "/v1/capabilities" {
-		respond(w, 200, map[string]any{"protocol": 1, "formats": []string{"application/pdf", "image/svg+xml", "image/png"}, "maxBytes": printing.MaxBytes, "maxSheets": printing.MaxSheets})
+		respond(w, 200, map[string]any{"protocol": ProtocolVersion, "formats": []string{"application/pdf", "image/svg+xml", "image/png"}, "maxBytes": printing.MaxBytes, "maxSheets": printing.MaxSheets})
 		return
 	}
 	if r.Method == "GET" && r.URL.Path == "/v1/printers" {
@@ -155,8 +156,8 @@ func (s *Store) Recent() ([]Job, error) {
 	}
 	return out, nil
 }
-func Serve(listener net.Listener, api *API) *http.Server {
-	server := &http.Server{Handler: api, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 40 * time.Second, IdleTimeout: time.Minute, MaxHeaderBytes: 32 << 10}
+func Serve(listener net.Listener, handler http.Handler) *http.Server {
+	server := &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 40 * time.Second, IdleTimeout: time.Minute, MaxHeaderBytes: 32 << 10}
 	go server.Serve(listener)
 	return server
 }

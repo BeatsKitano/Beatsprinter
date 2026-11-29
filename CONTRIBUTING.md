@@ -21,4 +21,4 @@
 
 ## 发布与本地留底
 
-在送入主分支的版本提交中更新 `wails.yaml` 的产品版本号。主分支的双平台 CI 均成功后自动创建对应 GitHub Release。每个版本号对应一个提交。完成发布时在本机执行 `node scripts/release.mjs archive v主.次.补丁`，或省略版本以补齐历史归档。脚本使用已登录的 GitHub CLI，从 Release 回读两个原件并核对 SHA-256 后才保存至 `dist/releases/`。托管 CI 无法写入维护者电脑，离线期间的版本可在下次运行时补齐。
+在送入主分支的版本提交中更新 `wails.yaml` 的产品版本号，并在 `CHANGELOG.md` 用对应版本的小标题写明用户可见变化，供设置页离线展示。主分支的双平台 CI 均成功后自动创建对应 GitHub Release。每个版本号对应一个提交。完成发布时在本机执行 `node scripts/release.mjs archive v主.次.补丁`，或省略版本以补齐历史归档。脚本使用已登录的 GitHub CLI，从 Release 回读两个原件并核对 SHA-256 后才保存至 `dist/releases/`。托管 CI 无法写入维护者电脑，离线期间的版本可在下次运行时补齐。

@@ -26,6 +26,9 @@ type Desktop struct {
 	renderer     printing.Renderer
 	server       *http.Server
 	startupError string
+	demoServer   *http.Server
+	demoURL      string
+	demoError    string
 }
 type Console struct {
 	Address string       `json:"address"`
@@ -52,6 +55,8 @@ func (d *Desktop) open() error {
 	}
 	d.worker = bridge.NewWorker(d.store, d.renderer.Prepare)
 	d.server = bridge.Serve(l, bridge.NewAPI(d.store, d.worker, bridge.Address))
+	// 示例站点使用独立来源，浏览器和业务网站走相同的跨域 SDK 流程。
+	d.startDemo()
 	return nil
 }
 func (d *Desktop) startup() {
@@ -60,6 +65,9 @@ func (d *Desktop) startup() {
 	}
 }
 func (d *Desktop) shutdown() {
+	if d.demoServer != nil {
+		d.demoServer.Close()
+	}
 	if d.server != nil {
 		d.server.Close()
 		d.worker.Close()
