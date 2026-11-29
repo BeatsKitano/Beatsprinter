@@ -19,6 +19,10 @@ import (
 
 // 桌面启动失败时依然要显示版本、端口和原因。Demo 只公开白名单资源。
 func TestSettingsAndDemoResources(t *testing.T) {
+	// 即使本机以 LF 检出，也要覆盖 Windows 发布包实际嵌入的 CRLF。
+	original := changelog
+	changelog = strings.ReplaceAll(strings.ReplaceAll(original, "\r\n", "\n"), "\n", "\r\n")
+	t.Cleanup(func() { changelog = original })
 	d := Desktop{startupError: "端口被占用"}
 	s, err := d.Settings()
 	if err != nil || s.APIOnline || s.APIError != d.startupError || s.Version == "" || s.Notes == "" || !strings.Contains(s.APIBase, bridge.Address) {

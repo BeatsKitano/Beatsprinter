@@ -47,7 +47,9 @@ func (d *Desktop) Settings() (SettingsInfo, error) {
 		DemoURL: d.demoURL, DemoError: d.demoError,
 		Components: []string{"Go " + strings.TrimPrefix(runtime.Version(), "go")},
 	}
-	if _, notes, ok := strings.Cut(changelog, "\n## "+s.Version+"\n"); ok {
+	// Git 在 Windows 工作区可能检出 CRLF；解析 Markdown 标题前统一行尾。
+	normalized := strings.ReplaceAll(changelog, "\r\n", "\n")
+	if _, notes, ok := strings.Cut(normalized, "\n## "+s.Version+"\n"); ok {
 		notes, _, _ = strings.Cut(notes, "\n## ")
 		s.Notes = strings.TrimSpace(notes)
 	}
