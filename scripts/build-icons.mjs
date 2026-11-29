@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import {
+  copyFileSync,
   mkdtempSync,
   mkdirSync,
   readFileSync,
@@ -40,6 +41,24 @@ try {
     "-o",
     join(assets, "darwin/iconfile.icns"),
   ]);
+  // Finder 优先解析 Info.plist 中的 CFBundleIconName。用同一张原图生成
+  // 名为 appicon 的 Apple 图标目录，使新版 macOS 和读取 ICNS 的旧系统显示同一品牌。
+  const composer = join(scratch, "appicon.icon");
+  const compiled = join(scratch, "compiled");
+  mkdirSync(join(composer, "Assets"), { recursive: true });
+  mkdirSync(compiled);
+  copyFileSync(join(assets, "appicon.png"), join(composer, "Assets/appicon.png"));
+  writeFileSync(join(composer, "icon.json"), JSON.stringify({
+    fill: { solid: "srgb:1.00000,1.00000,1.00000,1.00000" },
+    groups: [{ layers: [{ "image-name": "appicon.png", name: "Beatsprinter" }] }],
+    "supported-platforms": { squares: "shared" },
+  }));
+  execFileSync("xcrun", [
+    "actool", composer, "--compile", compiled, "--platform", "macosx",
+    "--target-device", "mac", "--minimum-deployment-target", "12.0",
+    "--app-icon", "appicon", "--output-partial-info-plist", join(scratch, "icons.plist"),
+  ]);
+  copyFileSync(join(compiled, "Assets.car"), join(assets, "darwin/Assets.car"));
   execFileSync("sips", [
     "-z",
     "128",

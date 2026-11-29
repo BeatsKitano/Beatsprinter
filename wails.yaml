@@ -4,11 +4,13 @@ project:
   name: Beatsprinter
   product_name: Beatsprinter
   identifier: io.github.beatskitano.beatsprinter
-  version: 0.1.1
+  version: 0.1.2
   icon: build/appicon.png
 frontend:
   disabled: true
 darwin:
   icon: build/darwin/iconfile.icns
+  # 新版 Finder 优先读取命名资源 appicon，必须同时覆盖 Wails 内置的图标目录。
+  assets_car: build/darwin/Assets.car
 windows:
   icon: build/windows/icon.ico

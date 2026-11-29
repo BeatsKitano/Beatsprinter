@@ -26,7 +26,15 @@ jobs:
       - run: wails3 build
       # zip 保留 macOS 应用包的目录结构与执行权限；Windows 直接提供可执行文件。
       - if: runner.os == 'macOS'
-        run: ditto -c -k --keepParent bin/beatsprinter.app bin/Beatsprinter-macOS.zip
+        run: |
+          ditto -c -k --keepParent bin/beatsprinter.app bin/Beatsprinter-macOS.zip
+          # 从即将上传的 ZIP 回读 Finder 使用的两套资源，防止框架升级后再次发布默认 W 图标。
+          ditto -x -k bin/Beatsprinter-macOS.zip "$RUNNER_TEMP/verify-icons"
+          contents="$RUNNER_TEMP/verify-icons/beatsprinter.app/Contents"
+          test "$(plutil -extract CFBundleIconName raw "$contents/Info.plist")" = appicon
+          test "$(plutil -extract CFBundleIconFile raw "$contents/Info.plist")" = icons
+          cmp build/darwin/Assets.car "$contents/Resources/Assets.car"
+          cmp build/darwin/iconfile.icns "$contents/Resources/icons.icns"
       - uses: actions/upload-artifact@v4
         with:
           name: Beatsprinter-${{ runner.os }}-${{ runner.arch }}
