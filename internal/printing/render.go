@@ -91,6 +91,15 @@ func (r *Renderer) Document(ctx context.Context, opt Options, data []byte, stock
 		return nil, fmt.Errorf("文档尺寸或份数无效")
 	}
 	if opt.Type == "application/pdf" {
+		// 原 PDF 可能比请求的内容边界更大。先裁到模板，再放入驱动画布，
+		// 避免更大的输出纸张让模板外的内容重新出现。
+		if stock != opt.Size {
+			var err error
+			data, err = composePDF(ctx, data, opt.Size, opt.Copies)
+			if err != nil {
+				return nil, err
+			}
+		}
 		return composePDF(ctx, data, stock, opt.Copies)
 	}
 	if opt.Type != "image/svg+xml" && opt.Type != "image/png" {

@@ -83,7 +83,7 @@ func (r *Renderer) Prepare(parent context.Context, opt Options, data []byte) (*P
 	if !found {
 		return nil, fmt.Errorf("队列 %q 已不可用，请刷新列表", opt.Printer)
 	}
-	// 协议在接单时已校验毫米宽高。同一份任务尺寸同时用于 PDF 页框和驱动作业。
+	// 输入宽高只描述内容；输出画布依据系统后端取得，绘制时保留物理尺寸。
 	job, err := r.spool.newJob()
 	if err != nil {
 		return nil, err
@@ -96,7 +96,8 @@ func (r *Renderer) Prepare(parent context.Context, opt Options, data []byte) (*P
 			job.close()
 		}
 	}()
-	pdf, err := r.Document(ctx, opt, data, opt.Size)
+	page := driverCanvas(ctx, opt.Printer, opt.Size)
+	pdf, err := r.Document(ctx, opt, data, page)
 	if err != nil {
 		return nil, err
 	}
@@ -105,6 +106,6 @@ func (r *Renderer) Prepare(parent context.Context, opt Options, data []byte) (*P
 		return nil, err
 	}
 	handedOff = true
-	return &Prepared{File: file, Notes: fmt.Sprintf("任务纸型 %.2f×%.2f mm · 100%%", opt.Width, opt.Height),
+	return &Prepared{File: file, Notes: fmt.Sprintf("内容尺寸 %.2f×%.2f mm · 100%%", opt.Width, opt.Height),
 		Close: job.close, Submit: func(ctx context.Context) (string, error) { return spool(ctx, opt, file) }}, nil
 }

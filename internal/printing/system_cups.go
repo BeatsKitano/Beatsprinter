@@ -5,7 +5,6 @@ package printing
 import (
 	"context"
 	"fmt"
-	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -60,27 +59,80 @@ func prepareSpoolFile(_ context.Context, job *spoolJob, pdf []byte, _ Options) (
 	return job.writeBytes("document.pdf", pdf)
 }
 
-// 传统 PPD 队列有些只接受已命名的纸型。按任务给定的物理尺寸匹配可用规格，
-// PPD 中的默认项不参与选择。半个 PostScript 点的容差用于兼容取整的 PaperDimension。
-var ppdPaperSize = regexp.MustCompile(`(?m)^\*PaperDimension[ \t]+([^/:\s]+)(?:/[^:\r\n]*)?:[ \t]*"([0-9.]+)\s+([0-9.]+)"`)
-
-func cupsPaperName(page Size, ppd []byte) string {
-	width := page.Width * pointsPerInch / millimetresPerInch
-	height := page.Height * pointsPerInch / millimetresPerInch
-	for _, form := range ppdPaperSize.FindAllSubmatch(ppd, -1) {
-		w, errW := strconv.ParseFloat(string(form[2]), 64)
-		h, errH := strconv.ParseFloat(string(form[3]), 64)
-		if errW == nil && errH == nil && math.Abs(w-width) <= 0.5 && math.Abs(h-height) <= 0.5 {
-			return string(form[1])
+// 只读队列已有纸型作 PDF 画布，避免过滤器把内容页框推断成新的纸长。
+func driverCanvas(ctx context.Context, name string, content Size) Size {
+	out, err := cups(ctx, "lpoptions", "-p", name)
+	if err != nil {
+		return content
+	}
+	var keyword string
+	for _, f := range strings.Fields(out) {
+		k, v, ok := strings.Cut(f, "=")
+		if ok && (k == "PageSize" || k == "media") {
+			keyword = strings.Split(v, ",")[0]
+			if k == "PageSize" {
+				break
+			}
 		}
 	}
-	return fmt.Sprintf("Custom.%.3fx%.3fmm", page.Width, page.Height)
+
+	var ppd []byte
+	if filepath.Base(name) == name {
+		ppd, _ = os.ReadFile(filepath.Join("/etc/cups/ppd", name+".ppd"))
+	}
+	if keyword == "" {
+		for _, line := range strings.Split(string(ppd), "\n") {
+			if value, ok := strings.CutPrefix(line, "*DefaultPageSize:"); ok {
+				keyword = strings.TrimSpace(value)
+				break
+			}
+		}
+	}
+	if keyword == "" {
+		return content
+	}
+	if page := paperDimensions(keyword, string(ppd)); page.Valid() {
+		return page
+	}
+	return content
 }
 
-func cupsPrintArgs(opt Options, file string, ppd []byte) []string {
-	paper := cupsPaperName(opt.Size, ppd)
-	// 同时覆盖 IPP 的 media 和旧驱动的 PageSize。用户保存的另一项默认值不能改变本单纸长。
-	args := []string{"-d", opt.Printer, "-n", strconv.Itoa(opt.Copies), "-o", "media=" + paper, "-o", "PageSize=" + paper, "-o", "print-scaling=none", "-o", "position=top-left"}
+// 先读取选中选项的精确物理宽高，再解析有单位的尺寸；禁止把无单位 4x6 当毫米。
+func paperDimensions(name, ppd string) Size {
+	pattern := regexp.MustCompile(`(?m)^\*PaperDimension[ \t]+` + regexp.QuoteMeta(name) + `(?:/[^:\r\n]*)?:[ \t]*"([0-9.]+)\s+([0-9.]+)"`)
+	parse := func(a, b string, factor float64) Size {
+		x, _ := strconv.ParseFloat(a, 64)
+		y, _ := strconv.ParseFloat(b, 64)
+		return Size{x * factor, y * factor}
+	}
+	if m := pattern.FindStringSubmatch(ppd); m != nil {
+		return parse(m[1], m[2], millimetresPerInch/pointsPerInch)
+	}
+	re := regexp.MustCompile(`(?i)^(Custom\.)?([\d.]+)x([\d.]+)(mm|cm|in|pt)?$`)
+	if m := re.FindStringSubmatch(name); m != nil {
+		unit := strings.ToLower(m[4])
+		if unit == "" && m[1] != "" {
+			unit = "pt"
+		}
+		factors := map[string]float64{"mm": 1, "cm": 10, "in": 25.4, "pt": 25.4 / 72}
+		if f, ok := factors[unit]; ok {
+			return parse(m[2], m[3], f)
+		}
+	}
+	// IPP 自描述关键字携带单位；其余厂商短名只有在 PPD 提供尺寸时才可解释。
+	if prefix, dimensions, ok := strings.Cut(name, "_"); ok && prefix != "" {
+		if cut := strings.LastIndex(dimensions, "_"); cut >= 0 {
+			dimensions = dimensions[cut+1:]
+		}
+		if re.MatchString(dimensions) {
+			return paperDimensions(dimensions, "")
+		}
+	}
+	return map[string]Size{"A4": {210, 297}, "A5": {148, 210}, "ISOB5": {176, 250}, "JISB5": {182, 257}, "Letter": {215.9, 279.4}}[name]
+}
+
+func cupsPrintArgs(opt Options, file string) []string {
+	args := []string{"-d", opt.Printer, "-n", strconv.Itoa(opt.Copies), "-o", "print-scaling=none", "-o", "position=top-left"}
 	if opt.SpoolTitle != "" {
 		args = append(args, "-t", opt.SpoolTitle)
 	}
@@ -88,9 +140,5 @@ func cupsPrintArgs(opt Options, file string, ppd []byte) []string {
 }
 
 func spool(ctx context.Context, opt Options, file string) (string, error) {
-	var ppd []byte
-	if filepath.Base(opt.Printer) == opt.Printer {
-		ppd, _ = os.ReadFile(filepath.Join("/etc/cups/ppd", opt.Printer+".ppd"))
-	}
-	return cups(ctx, "lp", cupsPrintArgs(opt, file, ppd)...)
+	return cups(ctx, "lp", cupsPrintArgs(opt, file)...)
 }

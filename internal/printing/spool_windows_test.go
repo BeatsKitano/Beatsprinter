@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math"
 	"os"
 	"path/filepath"
@@ -55,7 +56,7 @@ func TestWindowsPrintToPDF(t *testing.T) {
 	if !strings.Contains(original, assign) {
 		t.Fatal("无法设置测试输出，请检查文件打印机适配代码")
 	}
-	windowsBridge = strings.Replace(original, assign, assign+"\n$doc.PrinterSettings.PrintToFile = $true\n$doc.PrinterSettings.PrintFileName = $env:BP_TEST_FILE", 1)
+	windowsBridge = strings.Replace(original, assign, assign+"\n$doc.PrinterSettings.PrintToFile = $true\n$doc.PrinterSettings.PrintFileName = $env:BP_TEST_FILE\n[IO.File]::WriteAllText(($env:BP_TEST_FILE + '.size'), ($settings.DefaultPageSettings.Bounds.Width.ToString() + ' ' + $settings.DefaultPageSettings.Bounds.Height.ToString()))", 1)
 	defer func() { windowsBridge = original }()
 	input, err := os.ReadFile(filepath.Join("..", "bridge", "testpage.pdf"))
 	if err != nil {
@@ -66,8 +67,8 @@ func TestWindowsPrintToPDF(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer r.Close()
-	// 文件驱动支持横向 A4。用非默认方向验证最终输出，避开虚拟打印机对自定义表单的限制。
-	pageSize := Size{297, 210}
+	// 小标签应留在驱动默认页面上；在同一测试进程中读取该页面作独立对照。
+	pageSize := Size{60, 40}
 	doc, err := r.Prepare(ctx, Options{Size: pageSize, Printer: printer, Copies: 3, Type: "application/pdf"}, input)
 	if err != nil {
 		t.Fatal(err)
@@ -104,9 +105,18 @@ func TestWindowsPrintToPDF(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	raw, err := os.ReadFile(output + ".size")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var w, h int
+	if _, err := fmt.Sscan(string(raw), &w, &h); err != nil {
+		t.Fatal(err)
+	}
+	expected := Size{float64(w) * 0.254, float64(h) * 0.254}
 	for i, dim := range dims {
-		if math.Abs(dim.Width*25.4/72-pageSize.Width) > 0.5 || math.Abs(dim.Height*25.4/72-pageSize.Height) > 0.5 {
-			t.Fatalf("文件驱动第 %d 页实际为 %v pt，任务要求 %v mm", i+1, dim, pageSize)
+		if math.Abs(dim.Width*25.4/72-expected.Width) > 0.5 || math.Abs(dim.Height*25.4/72-expected.Height) > 0.5 {
+			t.Fatalf("文件驱动第 %d 页实际为 %v pt，驱动页面 %v mm", i+1, dim, expected)
 		}
 	}
 	pool, err := windowsPDFPool()
