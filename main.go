@@ -131,7 +131,7 @@ func showConsole() {
 }
 
 // 关闭按钮只隐藏窗口。后台 HTTP 服务与任务队列由应用持有，明确退出时统一释放。
-func setupTray(app *application.App, window *application.WebviewWindow, icon []byte) {
+func setupTray(app *application.App, window *application.WebviewWindow, icon []byte) *application.SystemTray {
 	window.RegisterHook(events.Common.WindowClosing, func(event *application.WindowEvent) {
 		event.Cancel()
 		window.Hide()
@@ -148,6 +148,7 @@ func setupTray(app *application.App, window *application.WebviewWindow, icon []b
 	if runtime.GOOS == "windows" {
 		tray.OnClick(showConsole)
 	}
+	return tray
 }
 
 func main() {
@@ -160,8 +161,10 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
+	activity, stopActivity := context.WithCancel(context.Background())
+	defer stopActivity()
 	app := application.New(application.Options{
-		Name: "Beatsprinter", Icon: icon,
+		Name: "Beatsprinter", Icon: icon, OnShutdown: stopActivity,
 		Services: []application.Service{application.NewService(desktop)},
 		Assets:   application.AssetOptions{Handler: application.BundledAssetFileServer(assets)},
 		Windows:  application.WindowsOptions{DisableQuitOnLastWindowClosed: true},
@@ -176,7 +179,25 @@ func main() {
 	window := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name: consoleWindowName, Title: "Beatsprinter", URL: "/", Width: 900, Height: 600, MinWidth: 400, MinHeight: 400,
 	})
-	setupTray(app, window, icon)
+	tray := setupTray(app, window, icon)
+	if desktop.store != nil {
+		badged, err := badgedTrayIcon(icon)
+		if err != nil {
+			panic(err)
+		}
+		// 原生托盘就绪后才绘制。隐藏窗口不会影响接单或托盘提示。
+		app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
+			go showJobActivity(activity, desktop.store.Arrivals(), func() {
+				app.Event.Emit("job:received")
+			}, func(active bool) {
+				if active {
+					tray.SetIcon(badged)
+				} else {
+					tray.SetIcon(icon)
+				}
+			})
+		})
+	}
 	if err := app.Run(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 	}

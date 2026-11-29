@@ -69,3 +69,40 @@ func TestDesktopPrintTestPage(t *testing.T) {
 		time.Sleep(5 * time.Millisecond)
 	}
 }
+
+// 只替换托盘绘制和网页通知，验证提示重新计时并最终回到空闲图标，不触碰打印队列。
+func TestActivityReturnsToIdle(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	arrivals := make(chan struct{}, 1)
+	badges := make(chan bool, 8)
+	notifications := make(chan struct{}, 2)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		showJobActivity(ctx, arrivals, func() { notifications <- struct{}{} }, func(active bool) { badges <- active })
+	}()
+	expect := func(want bool) {
+		t.Helper()
+		select {
+		case got := <-badges:
+			if got != want {
+				t.Fatalf("托盘状态 %v，预期 %v", got, want)
+			}
+		case <-time.After(4 * time.Second):
+			t.Fatal("托盘未更新")
+		}
+	}
+	for range 2 {
+		arrivals <- struct{}{}
+		expect(true)
+		expect(false)
+	}
+	expect(true)
+	expect(false)
+	if len(notifications) != 2 {
+		t.Fatal("提示数与新任务数不一致")
+	}
+	cancel()
+	<-done
+}

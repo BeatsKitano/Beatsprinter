@@ -1,4 +1,4 @@
-import { Call } from "/wails/runtime.js";
+import { Call, Events } from "/wails/runtime.js";
 const el = (id) => document.getElementById(id);
 const labels = {
   queued: "已接单",
@@ -8,6 +8,23 @@ const labels = {
   failed: "提交前失败",
   uncertain: "请核对出纸",
 };
+// 接单提示由持久化事件触发。轮询回执、幂等重试和启动时读取历史均不会启动动画。
+const indicator = el("indicator");
+const address = el("address");
+const activityDurationMs = 2600;
+let activityTimer;
+let receiving = false;
+Events.On("job:received", () => {
+  clearTimeout(activityTimer);
+  receiving = true;
+  indicator.classList.add("receiving");
+  address.textContent = "收到打印任务";
+  activityTimer = setTimeout(() => {
+    receiving = false;
+    indicator.classList.remove("receiving");
+    address.textContent = indicator.classList.contains("online") ? "系统正常" : "服务未连接";
+  }, activityDurationMs);
+});
 function reportError(error) {
   el("error").hidden = false;
   el("error").textContent = String(error?.message || error);
@@ -88,8 +105,8 @@ async function refresh() {
   try {
     const state = await Call.ByName("main.Desktop.State");
     const snapshot = JSON.stringify(state);
-    el("indicator").className = "online";
-    el("address").textContent = "系统正常";
+    indicator.classList.add("online");
+    if (!receiving) address.textContent = "系统正常";
     el("address").title = state.address;
     if (previous === snapshot) return;
     previous = snapshot;
@@ -98,7 +115,9 @@ async function refresh() {
     renderJobs();
   } catch (error) {
     previous = "";
-    el("indicator").className = "";
+    clearTimeout(activityTimer);
+    receiving = false;
+    indicator.className = "";
     el("address").textContent = "服务未连接";
     reportError(error);
   }

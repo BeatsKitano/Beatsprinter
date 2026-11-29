@@ -1,42 +1,41 @@
 /* 原生窗口保留系统按钮，工具栏和任务状态跟随系统外观。 */
 :root {
   color-scheme: light;
-  font:
-    15px/1.5 -apple-system,
-    BlinkMacSystemFont,
-    "Segoe UI",
-    sans-serif;
+  font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  /* 桌面和网页共用语义色。交互控件使用高对比蓝，收件提示使用明亮的系统蓝。 */
   --surface: #fff;
   --bar: #f5f5f7;
   --text: #1d1d1f;
-  --muted: #62646a;
-  --border: #dedee3;
-  --glyph: #a5a7ae;
-  --danger: #ac242a;
-  --accent: #0066bc;
-  --accent-fill: #0878cb;
-  --separator: #e9e9ed;
-  --group-head: #fafafb;
-  --icon-blue: #e5f2fc;
-  --icon-indigo: #efedfb;
-  --indigo: #6454a6;
+  --muted: #626269;
+  --border: #d9d9de;
+  --glyph: #8e8e93;
+  --separator: #e5e5ea;
+  --group-head: #fafafa;
+  --blue: #0088ff;
+  --accent: #0068c9;
+  --accent-fill: #0068c9;
+  --icon-blue: #e8f3ff;
+  --success: #248a3d;
+  --danger: #b42329;
+  --warning: #b65b00;
 }
 :root[data-appearance="dark"] {
   color-scheme: dark;
-  --surface: #212124;
-  --bar: #292a2d;
+  --surface: #1c1c1e;
+  --bar: #141416;
   --text: #f5f5f7;
-  --muted: #b5b5bc;
-  --border: #414147;
-  --glyph: #83858e;
-  --danger: #ff9da2;
-  --accent: #84c8ff;
-  --accent-fill: #086bb6;
-  --separator: #38383d;
-  --group-head: #262629;
-  --icon-blue: #17384e;
-  --icon-indigo: #353047;
-  --indigo: #c3b7ea;
+  --muted: #aeaeb2;
+  --border: #424246;
+  --glyph: #98989d;
+  --separator: #38383a;
+  --group-head: #242426;
+  --blue: #0091ff;
+  --accent: #64b8ff;
+  --accent-fill: #0065bf;
+  --icon-blue: #173047;
+  --success: #30d158;
+  --danger: #ff696d;
+  --warning: #ff9230;
 }
 * {
   box-sizing: border-box;
@@ -63,7 +62,7 @@ header {
 .service i, .status::before {
   display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--glyph);
 }
-.service .online, .status[data-state="submitted"]::before { background: #26994c; }
+.service .online, .status[data-state="submitted"]::before { background: var(--success); }
 .icon {
   width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor;
   stroke-width: 1.7; stroke-linejoin: round; stroke-linecap: round;
@@ -90,7 +89,7 @@ h1 .icon, h2 .icon { color: var(--muted); width: 17px; height: 17px; }
   width: 25px; height: 25px; padding: 4px; border-radius: 7px;
   color: var(--accent); background: var(--icon-blue);
 }
-#jobs-title .icon, #dependencies-title .icon { color: var(--indigo); background: var(--icon-indigo); }
+
 .printer-heading { gap: 10px; }
 p { font-size: 13px; color: var(--muted); margin: 5px 0; }
 .panel > p { margin: 7px 12px; }
@@ -121,7 +120,7 @@ time { font-variant-numeric: tabular-nums; }
 .status::before { content: ""; }
 .status[data-state="failed"] { color: var(--danger); }
 .status[data-state="failed"]::before { background: var(--danger); }
-.status[data-state="uncertain"]::before { background: #bd7915; }
+.status[data-state="uncertain"]::before { background: var(--warning); }
 .job-detail { padding: 0 2px 8px 22px; overflow-wrap: anywhere; user-select: text; }
 #empty { padding: 15px 12px; }
 #empty h2 { font-size: 14px; }
@@ -182,4 +181,36 @@ time { font-variant-numeric: tabular-nums; }
 @media (max-width: 540px) {
   header { flex-wrap: wrap; gap: 6px; }
   .toolbar { flex-wrap: wrap; gap: 8px; }
+}
+
+/* 新接单时短暂呼吸。系统开启减少动态效果时，保留静态蓝点和文字提示。 */
+.service #indicator.receiving { background: var(--blue); animation: arrival-pulse 1.3s ease-in-out infinite; }
+@keyframes arrival-pulse {
+  50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--blue) 23%, transparent); opacity: .65; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .service #indicator.receiving { animation: none; }
+}
+
+/* 网页使用和桌面相同的工具栏、分组及按钮，字段在窄屏下自适应。 */
+.demo main { max-width: 660px; margin: 22px auto; }
+.demo .section-heading { min-height: 44px; }
+.demo-fields { padding: 0 14px; }
+.demo-fields label {
+  display: grid; grid-template-columns: 6em minmax(0, 1fr); align-items: center;
+  gap: 12px; padding: 10px 0; font-size: 14px; border-bottom: 1px solid var(--separator);
+}
+.demo-fields input, .demo-fields select {
+  font: inherit; color: var(--text); background: var(--bar); border: 1px solid var(--border);
+  border-radius: 7px; min-height: 32px; padding: 3px 8px; min-width: 0; width: 100%;
+}
+.demo-fields input { max-width: 7em; }
+.demo-fields :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.demo-actions { padding: 12px 14px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.demo-actions p { margin: 0; }
+.demo button { min-height: 30px; }
+.demo output { display: block; padding: 12px 14px; color: var(--muted); overflow-wrap: anywhere; font-size: 13px; }
+@media (max-width: 480px) {
+  .demo main { margin: 6px auto; }
+  .demo-fields label { grid-template-columns: 5em minmax(0, 1fr); }
 }

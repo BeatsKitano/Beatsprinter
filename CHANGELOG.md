@@ -1,5 +1,9 @@
 # Beatsprinter 版本说明
 
+## 0.1.9
+
+收到新打印任务时，主窗口状态栏和系统托盘短暂显示闪动蓝点。桌面和网页测试共用 Apple 风格的明暗配色、分组列表和按钮。
+
 ## 0.1.8
 
 新增 Windows ARM64 原生版。Windows x64、Windows ARM64 和 macOS Apple Silicon 均有独立下载和 SHA-256 校验。

@@ -1,0 +1,78 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"image"
+	"image/color"
+	"image/draw"
+	"image/png"
+	"time"
+)
+
+// 图标只在启动时合成一次。圆点在右上角，白色描边使其在深浅菜单栏中都清晰。
+func badgedTrayIcon(original []byte) ([]byte, error) {
+	src, err := png.Decode(bytes.NewReader(original))
+	if err != nil {
+		return nil, err
+	}
+	bounds := src.Bounds()
+	dst := image.NewRGBA(bounds)
+	draw.Draw(dst, bounds, src, bounds.Min, draw.Src)
+	radius := bounds.Dx() / 6
+	center := image.Pt(bounds.Max.X-radius-1, bounds.Min.Y+radius+1)
+	blue := color.RGBA{R: 0, G: 136, B: 255, A: 255}
+	inner := radius - max(1, radius/6)
+	for y := -radius; y <= radius; y++ {
+		for x := -radius; x <= radius; x++ {
+			dist := x*x + y*y
+			switch {
+			case dist <= inner*inner:
+				dst.Set(center.X+x, center.Y+y, blue)
+			case dist <= radius*radius:
+				dst.Set(center.X+x, center.Y+y, color.White)
+			}
+		}
+	}
+	var out bytes.Buffer
+	err = png.Encode(&out, dst)
+	return out.Bytes(), err
+}
+
+// 集中消费接单事件，所有换图都在同一个协程按序执行。空闲时没有轮询或活动计时器。
+func showJobActivity(ctx context.Context, arrivals <-chan struct{}, notify func(), setBadge func(bool)) {
+	const phaseDuration = 650 * time.Millisecond
+	const phases = 3 // 已点亮后依次熄灭、点亮、熄灭。
+	var tick <-chan time.Time
+	var timer *time.Timer
+	defer func() {
+		if timer != nil {
+			timer.Stop()
+		}
+	}()
+	remaining := 0
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-arrivals:
+			notify()
+			setBadge(true)
+			remaining = phases
+			if timer == nil {
+				timer = time.NewTimer(phaseDuration)
+			} else {
+				timer.Reset(phaseDuration)
+			}
+			tick = timer.C
+		case <-tick:
+			remaining--
+			setBadge(remaining%2 == 1)
+			if remaining > 0 {
+				timer.Reset(phaseDuration)
+			} else {
+				tick = nil
+			}
+		}
+	}
+}

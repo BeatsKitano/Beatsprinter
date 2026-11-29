@@ -5,7 +5,8 @@
   const system = window.matchMedia("(prefers-color-scheme: dark)");
   let mode = "system";
   try {
-    const saved = localStorage.getItem(key);
+    // 网页示例固定跟随浏览器的系统偏好；桌面才恢复手动选择。
+    const saved = document.documentElement.hasAttribute("data-system-theme") ? null : localStorage.getItem(key);
     if (saved === "dark" || saved === "light") mode = saved;
   } catch {
     // WebView 存储不可用时，当前窗口仍然可以切换外观。
@@ -18,6 +19,7 @@
   system.addEventListener("change", apply);
   document.addEventListener("DOMContentLoaded", () => {
     const group = document.getElementById("theme-switch");
+    if (!group) return;
     group.querySelector('input[value="' + mode + '"]').checked = true;
     group.addEventListener("change", (event) => {
       mode = event.target.value;

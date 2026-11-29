@@ -114,3 +114,52 @@ func TestHistoryLimitAcrossUpgradeAndNewJobs(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// 仅新任务的提交事务触发蓝点；同号重试、冲突和重开数据库均不能伪造接单事件。
+func TestJobArrivalNotification(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "jobs.db")
+	store, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	opt := printing.Options{Printer: "virtual", Copies: 3}
+	check := func(want bool) {
+		t.Helper()
+		select {
+		case <-store.Arrivals():
+			if !want {
+				t.Fatal("意外的接单提示")
+			}
+		default:
+			if want {
+				t.Fatal("新任务缺少接单提示")
+			}
+		}
+	}
+	check(false)
+	if _, err := store.enqueue("site", "first", opt, []byte("pdf")); err != nil {
+		t.Fatal(err)
+	}
+	check(true)
+	if _, err := store.enqueue("site", "first", opt, []byte("pdf")); err != nil {
+		t.Fatal(err)
+	}
+	check(false)
+	if _, err := store.enqueue("site", "first", opt, []byte("changed")); err == nil {
+		t.Fatal("未拒绝任务号冲突")
+	}
+	check(false)
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	store, err = Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	check(false)
+	if _, err := store.EnqueueTestPage("virtual"); err != nil {
+		t.Fatal(err)
+	}
+	check(true)
+}

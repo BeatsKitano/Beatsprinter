@@ -62,14 +62,20 @@ type record struct {
 	Seq     uint64
 	Length  int
 }
-type Store struct{ db *bolt.DB }
+type Store struct {
+	db       *bolt.DB
+	arrivals chan struct{}
+}
+
+// Arrivals 仅通知本次运行期间成功写入的新任务。密集到达可合并为一次界面提示。
+func (s *Store) Arrivals() <-chan struct{} { return s.arrivals }
 
 func Open(path string) (*Store, error) {
 	db, err := bolt.Open(path, 0600, &bolt.Options{Timeout: time.Second})
 	if err != nil {
 		return nil, err
 	}
-	s := &Store{db: db}
+	s := &Store{db: db, arrivals: make(chan struct{}, 1)}
 	err = db.Update(func(tx *bolt.Tx) error {
 		for _, bucket := range [][]byte{jobs, bodies, dedupKeys} {
 			if _, e := tx.CreateBucketIfNotExists(bucket); e != nil {
@@ -269,6 +275,13 @@ func (s *Store) enqueue(origin, id string, opt printing.Options, data []byte) (J
 		if err := tx.Bucket(bodies).Put(k, data); err != nil {
 			return err
 		}
+		// 幂等命中在上方提前返回。事务提交成功后再唤醒界面，托盘绘制不会阻塞队列。
+		tx.OnCommit(func() {
+			select {
+			case s.arrivals <- struct{}{}:
+			default:
+			}
+		})
 		return put(b, k, r)
 	})
 	return r.Job, err

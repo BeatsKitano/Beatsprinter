@@ -1,89 +1,38 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-system-theme>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>Beatsprinter · 浏览器示例</title>
-    <style>
-      body {
-        font:
-          16px/1.6 system-ui,
-          sans-serif;
-        color: #18324e;
-        background: #f4f7f9;
-        margin: 0;
-      }
-      main {
-        max-width: 650px;
-        margin: 50px auto;
-        padding: 24px;
-      }
-      section {
-        background: white;
-        border: 1px solid #cad8e1;
-        border-radius: 12px;
-        padding: 20px;
-        margin: 18px 0;
-      }
-      h1,
-      h2 {
-        margin: 0 0 8px;
-      }
-      h2 {
-        font-size: 18px;
-      }
-      label {
-        display: block;
-        margin-top: 8px;
-      }
-      input,
-      select,
-      button {
-        font: inherit;
-        padding: 6px;
-        border-radius: 6px;
-        max-width: 100%;
-        box-sizing: border-box;
-      }
-      button {
-        background: #173d70;
-        color: white;
-        border: 0;
-        padding: 7px 14px;
-        margin: 6px 0;
-      }
-      button:disabled {
-        opacity: 0.5;
-      }
-      .icon { width: 1em; height: 1em; margin-right: .4em; vertical-align: -.12em; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-      #copies { width: 6em; }
-      output {
-        overflow-wrap: anywhere;
-      }
-    </style>
+    <script src="./theme.js"></script>
+    <link rel="stylesheet" href="./style.css" />
   </head>
-  <body>
+  <body class="demo">
+    <header><div class="brand"><img src="./icon.png" alt="" width="32" height="32"><strong>Beatsprinter</strong></div></header>
     <main>
       <h1><svg class="icon" aria-hidden="true"><use href="./icons.svg#web"></use></svg>网页打印测试</h1>
-      <section>
-        <h2><svg class="icon" aria-hidden="true"><use href="./icons.svg#printer"></use></svg>打印 60 × 40 mm 标签</h2>
-        <label
-          >系统队列
-          <select id="printer"></select
-        ></label>
-        <label>测试内容
-          <select id="format">
-            <option value="pdf">四语 PDF · 中文、英文、日文、法文</option>
+      <section class="panel" aria-labelledby="sample-title">
+        <div class="section-heading">
+          <h2 id="sample-title"><svg class="icon" aria-hidden="true"><use href="./icons.svg#printer"></use></svg>打印 60 × 40 mm 标签</h2>
+          <button id="refresh"><svg class="icon" aria-hidden="true"><use href="./icons.svg#refresh"></use></svg>刷新队列</button>
+        </div>
+        <div class="demo-fields">
+          <label>系统队列<select id="printer"></select></label>
+          <label>测试内容<select id="format">
+            <option value="pdf">四语 PDF · 中文、英文、日文、法文（5 / 7.5 / 10.5 pt）</option>
             <option value="svg">SVG 矢量标签 · 20 mm 标尺</option>
-          </select>
-        </label>
-        <label>打印张数（1–100） <input id="copies" type="number" min="1" max="100" step="1" value="1" required></label>
-        <p>四语测试页包含 5、7.5 和 10.5 pt 三档字号。</p>
-        <button id="refresh"><svg class="icon" aria-hidden="true"><use href="./icons.svg#refresh"></use></svg>刷新队列</button>
-        <button id="print" disabled><svg class="icon" aria-hidden="true"><use href="./icons.svg#printer"></use></svg>打印标签</button>
-        <button id="lookup"><svg class="icon" aria-hidden="true"><use href="./icons.svg#search"></use></svg>查询上次任务</button>
+          </select></label>
+          <label>打印张数<input id="copies" aria-describedby="copies-hint" type="number" min="1" max="100" step="1" value="1" required></label>
+        </div>
+        <div class="demo-actions"><p id="copies-hint">每次 1–100 张</p><button class="primary" id="print" disabled><svg class="icon" aria-hidden="true"><use href="./icons.svg#printer"></use></svg>打印标签</button></div>
       </section>
-      <output id="status" aria-live="polite"></output>
+      <section class="panel" aria-labelledby="receipt-title">
+        <div class="section-heading">
+          <h2 id="receipt-title"><svg class="icon" aria-hidden="true"><use href="./icons.svg#jobs"></use></svg>任务回执</h2>
+          <button id="lookup"><svg class="icon" aria-hidden="true"><use href="./icons.svg#search"></use></svg>查询上次任务</button>
+        </div>
+        <output id="status" aria-live="polite">正在读取系统队列…</output>
+      </section>
     </main>
     <script type="module" src="/demo.js"></script>
   </body>
