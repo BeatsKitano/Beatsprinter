@@ -26,7 +26,7 @@ async function refresh() {
     const state = await Call.ByName("main.Desktop.State");
     const snapshot = JSON.stringify(state);
     el("indicator").className = "online";
-    el("address").textContent = "本地服务在线";
+    el("address").textContent = "系统正常";
     el("address").title = state.address;
     if (previous === snapshot) return;
     previous = snapshot;

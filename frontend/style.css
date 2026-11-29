@@ -1,6 +1,6 @@
 /* 原生窗口保留系统按钮，工具栏和任务状态跟随系统外观。 */
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
   font:
     15px/1.5 -apple-system,
     BlinkMacSystemFont,
@@ -14,16 +14,15 @@
   --glyph: #a5a7ae;
   --danger: #ac242a;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --surface: #212124;
-    --bar: #292a2d;
-    --text: #f5f5f7;
-    --muted: #b5b5bc;
-    --border: #414147;
-    --glyph: #83858e;
-    --danger: #ff9da2;
-  }
+:root[data-appearance="dark"] {
+  color-scheme: dark;
+  --surface: #212124;
+  --bar: #292a2d;
+  --text: #f5f5f7;
+  --muted: #b5b5bc;
+  --border: #414147;
+  --glyph: #83858e;
+  --danger: #ff9da2;
 }
 * {
   box-sizing: border-box;
@@ -207,3 +206,40 @@ dialog dt { padding-right: 16px; color: var(--muted); }
 dialog dd { overflow-wrap: anywhere; }
 .primary { background: #1262c9; border-color: transparent; color: white; }
 #settings-error { color: var(--danger); }
+
+/* 分段按钮使用原生单选框，支持方向键切换、读屏和系统焦点样式。 */
+#theme-switch {
+  display: inline-flex;
+  margin: 0;
+  padding: 2px;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+#theme-switch label { position: relative; cursor: pointer; }
+.sr-only, #theme-switch input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+#theme-switch span {
+  display: block;
+  padding: 3px 9px;
+  border-radius: 5px;
+  font-size: 13px;
+  color: var(--muted);
+}
+#theme-switch input:checked + span {
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 600;
+  box-shadow: 0 0 0 1px var(--border);
+}
+#theme-switch input:focus-visible + span { outline: 2px solid Highlight; }
+@media (max-width: 540px) {
+  header { flex-wrap: wrap; gap: 6px; }
+  .toolbar { flex-wrap: wrap; gap: 8px; }
+}
