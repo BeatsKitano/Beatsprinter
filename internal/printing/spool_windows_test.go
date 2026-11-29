@@ -68,9 +68,18 @@ func TestWindowsPrintToPDF(t *testing.T) {
 	if _, err := windowsReceipt(stdout.String(), stderr.String(), nil); err != nil {
 		t.Fatal(err)
 	}
-	result, err := os.ReadFile(output)
-	if err != nil {
-		t.Fatal(err)
+	// Print 返回时系统可能刚接单，文件打印驱动会异步写入。只在文件出现结束标记后验收。
+	var result []byte
+	for {
+		result, err = os.ReadFile(output)
+		if err == nil && bytes.HasSuffix(bytes.TrimSpace(result), []byte("%%EOF")) {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatalf("等待虚拟打印机完成写入：%v，文件大小 %d，读取错误 %v", ctx.Err(), len(result), err)
+		case <-time.After(150 * time.Millisecond):
+		}
 	}
 	pages, err := api.PageCount(ctx, bytes.NewReader(result), nil)
 	if err != nil || pages != 3 {
