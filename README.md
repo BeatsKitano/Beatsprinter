@@ -167,7 +167,7 @@ React 页面导入 `import ReactPrint from "./beatsprinter/integration/ReactPrin
 ### 尺寸、清晰度与出纸
 
 - 模板宽高使用毫米。助手优先采用目标驱动报告的纸型尺寸，无法取得尺寸时采用本单模板尺寸。内容左上对齐并按原尺寸合成，超出当前页的部分裁切，较大的页面留白。换卷后由用户在驱动中选择实际纸型，由设备处理间隙。
-- macOS 将合成的 PDF 交给 CUPS。Windows 使用系统 PDF 渲染器按设备分辨率绘制后交给 GDI 驱动，当前上限为 600 DPI 和每页 2400 万像素。Windows 的最终提交包含栅格化。优先使用定稿 PDF 或自包含 SVG，中文小字建议使用系统已有字体或嵌入字体的 PDF。
+- macOS 将合成的 PDF 交给 CUPS。Windows 使用随助手分发的 PDFium 离线渲染器按设备分辨率准备页面，再交给 GDI 驱动，当前上限为 600 DPI 和每页 2400 万像素。可查看[渲染组件许可](frontend/print-licenses.txt)。Windows 的最终提交包含栅格化。优先使用定稿 PDF 或自包含 SVG，中文小字建议使用系统已有字体或嵌入字体的 PDF。
 - 同一来源用相同任务号和相同内容重试时复用回执。每个打印机队列按接单顺序提交，提交结果不确定时保留记录供人工核对。“已提交系统”表示系统队列已接单；实际张数、条码可读性和停在标签间隙的位置需用对应设备确认。
 
 ### 验证与贡献
@@ -253,7 +253,7 @@ Use a select named `printer`, submit button named `print`, ordinary button named
 ### Print behavior and verification
 
 - Supply content dimensions in millimetres. The assistant composes content at its original size, aligned to the top left of the driver-selected page. Smaller pages clip content and larger pages leave whitespace. If the driver cannot report physical dimensions, the job uses its template dimensions. After a roll change, select the installed stock in the driver. Gap sensing belongs to the device.
-- On macOS the composed PDF goes to CUPS. On Windows the system PDF renderer rasterizes pages for GDI at device resolution, capped at 600 DPI and 24 megapixels per page. Prefer final-form PDF or self-contained SVG. For small multilingual text, use installed fonts or a PDF with embedded fonts.
+- On macOS the composed PDF goes to CUPS. On Windows the bundled PDFium renderer prepares pages offline for GDI at device resolution, capped at 600 DPI and 24 megapixels per page. See the [renderer notices](frontend/print-licenses.txt). Prefer final-form PDF or self-contained SVG. For small multilingual text, use installed fonts or a PDF with embedded fonts.
 - The same origin, job ID and payload return the same job receipt. Each printer has its own FIFO submission queue. An interrupted submission is recorded as uncertain and requires operator review. OS queue acceptance and physical output are separate events.
 - Run `go test ./...` for deduplication, origin isolation, recovery and rotated page geometry. Set `BEATSPRINTER_RENDER_TEST=1` to exercise the browser renderer offline. Installing Poppler's `pdftoppm` also enables a 20 mm ruler and clipping check. These tests use no physical printer. Verify sheet count, gap alignment and barcode readability on each supported hardware/driver combination.
 

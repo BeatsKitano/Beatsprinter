@@ -19,7 +19,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/events"
 )
 
-//go:embed frontend/*.js frontend/*.html frontend/*.css frontend/*.png frontend/icons.svg
+//go:embed frontend/*.js frontend/*.html frontend/*.css frontend/*.png frontend/icons.svg frontend/print-licenses.txt
 var files embed.FS
 
 type Desktop struct {

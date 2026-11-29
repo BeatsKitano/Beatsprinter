@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"math"
 	"os"
-	"path/filepath"
 	"time"
 )
 
@@ -61,6 +60,7 @@ func PrinterStatuses(ctx context.Context) ([]Printer, error) {
 type media struct {
 	Size
 	keyword string
+	dpi     float64 // Windows 驱动返回的有效分辨率，仅用于最后一步栅格化。
 }
 type Prepared struct {
 	File   string
@@ -97,14 +97,14 @@ func (r *Renderer) Prepare(parent context.Context, opt Options, data []byte) (*P
 	if err != nil {
 		return nil, err
 	}
-	file := filepath.Join(dir, "document.pdf")
 	cleanup := func() { _ = os.RemoveAll(dir) }
 	pdf, err := r.Document(ctx, opt, data, page)
 	if err != nil {
 		cleanup()
 		return nil, err
 	}
-	if err = os.WriteFile(file, pdf, 0600); err != nil {
+	file, err := prepareSpoolFile(ctx, dir, pdf, page, stock)
+	if err != nil {
 		cleanup()
 		return nil, err
 	}

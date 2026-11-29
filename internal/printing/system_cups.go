@@ -72,8 +72,15 @@ func selectedMedia(ctx context.Context, name string) media {
 	if filepath.Base(name) == name {
 		ppd, _ = os.ReadFile(filepath.Join("/etc/cups/ppd", name+".ppd"))
 	}
-	return media{paperDimensions(keyword, string(ppd)), keyword}
+	return media{Size: paperDimensions(keyword, string(ppd)), keyword: keyword}
 }
+
+// CUPS 直接接收合成 PDF，保留字形和矢量线条。
+func prepareSpoolFile(_ context.Context, dir string, pdf []byte, _ Size, _ media) (string, error) {
+	file := filepath.Join(dir, "document.pdf")
+	return file, os.WriteFile(file, pdf, 0600)
+}
+
 func spool(ctx context.Context, opt Options, file string, page Size, keyword string) (string, error) {
 	if keyword == "" {
 		keyword = fmt.Sprintf("Custom.%.3fx%.3fmm", page.Width, page.Height)

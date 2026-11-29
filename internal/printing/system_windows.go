@@ -1,6 +1,7 @@
 package printing
 
 import (
+	"bytes"
 	"context"
 	_ "embed"
 	"encoding/json"
@@ -19,7 +20,7 @@ import (
 //go:embed windows-print.ps1
 var windowsBridge string
 
-func windowsCall(ctx context.Context, mode, printer, file string, copies int, fallback Size) (string, error) {
+func windowsCommand(ctx context.Context, mode, printer, file string, copies int, fallback Size) *exec.Cmd {
 	executable := filepath.Join(os.Getenv("SystemRoot"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
 	cmd := exec.CommandContext(ctx, executable, "-NoProfile", "-NonInteractive", "-Command", windowsBridge)
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
@@ -27,11 +28,21 @@ func windowsCall(ctx context.Context, mode, printer, file string, copies int, fa
 	if fallback.Valid() {
 		cmd.Env = append(cmd.Env, "BP_TEMPLATE_WIDTH="+strconv.Itoa(int(math.Round(fallback.Width/0.254))), "BP_TEMPLATE_HEIGHT="+strconv.Itoa(int(math.Round(fallback.Height/0.254))))
 	}
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		return "", fmt.Errorf("Windows 打印服务：%s (%w)", strings.TrimSpace(string(out)), err)
+	return cmd
+}
+
+func windowsCall(ctx context.Context, mode, printer, file string, copies int, fallback Size) (string, error) {
+	cmd := windowsCommand(ctx, mode, printer, file, copies, fallback)
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	err := cmd.Run()
+	if mode == "print" {
+		return windowsReceipt(stdout.String(), stderr.String(), err)
 	}
-	return strings.TrimSpace(string(out)), nil
+	if err != nil {
+		return "", fmt.Errorf("Windows 打印服务：%s (%w)", strings.TrimSpace(stderr.String()), err)
+	}
+	return strings.TrimSpace(stdout.String()), nil
 }
 func printerList(ctx context.Context, withStatus bool) ([]Printer, error) {
 	mode := "list"
@@ -56,18 +67,35 @@ func selectedMedia(ctx context.Context, name string) media {
 	if err != nil {
 		return media{}
 	}
-	var s Size
+	var s struct {
+		Size
+		DPI float64
+	}
 	if json.Unmarshal([]byte(out), &s) != nil {
 		return media{}
 	}
 	if !s.Valid() {
-		return media{}
+		return media{dpi: s.DPI}
 	}
-	return media{Size: s, keyword: "driver"}
+	return media{Size: s.Size, keyword: "driver", dpi: s.DPI}
 }
 func spool(ctx context.Context, opt Options, file string, page Size, selected string) (string, error) {
 	if selected != "" {
 		page = Size{}
 	}
 	return windowsCall(ctx, "print", opt.Printer, file, opt.Copies, page)
+}
+
+// 本单专属的标准输出只有在 Print 正常返回后才写入确认行。退出码单独不能证明
+// 驱动接单；反过来，确认之后的资源释放异常也不能撤销系统已经接收的任务。
+func windowsReceipt(stdout, stderr string, processErr error) (string, error) {
+	for _, line := range strings.Split(stdout, "\n") {
+		if strings.TrimSpace(line) == "BEATSPRINTER_SUBMITTED_V1" {
+			return "Windows 打印系统已接单", nil
+		}
+	}
+	if processErr != nil {
+		return "", fmt.Errorf("Windows 打印服务：%s (%w)", strings.TrimSpace(stderr), processErr)
+	}
+	return "", fmt.Errorf("Windows 打印进程未返回提交确认，请核对出纸")
 }

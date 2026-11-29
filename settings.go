@@ -54,7 +54,7 @@ func (d *Desktop) Settings() (SettingsInfo, error) {
 		Components: []string{"Go " + strings.TrimPrefix(runtime.Version(), "go")},
 	}
 	if runtime.GOOS == "windows" {
-		s.Backend = "Windows 打印后台处理程序、系统驱动、Windows PowerShell 和 WinRT PDF"
+		s.Backend = "PDFium、Windows PowerShell、GDI 和系统打印驱动"
 		s.WebView = "Microsoft Edge WebView2 Runtime"
 	} else {
 		s.Backend = "CUPS 和系统打印队列（lp、lpstat、lpoptions）"
@@ -63,12 +63,14 @@ func (d *Desktop) Settings() (SettingsInfo, error) {
 	// 从 Go 二进制读取实际链接的模块版本，避免依赖升级后界面仍显示旧版本号。
 	if info, ok := debug.ReadBuildInfo(); ok {
 		names := map[string]string{
-			"github.com/wailsapp/wails/v3": "Wails",
-			"github.com/pdfcpu/pdfcpu":     "pdfcpu",
-			"github.com/chromedp/chromedp": "chromedp",
-			"go.etcd.io/bbolt":             "bbolt",
-			"github.com/chromedp/cdproto":  "cdproto",
-			"go.yaml.in/yaml/v3":           "yaml",
+			"github.com/wailsapp/wails/v3":    "Wails",
+			"github.com/klippa-app/go-pdfium": "go-pdfium",
+			"github.com/tetratelabs/wazero":   "wazero",
+			"github.com/pdfcpu/pdfcpu":        "pdfcpu",
+			"github.com/chromedp/chromedp":    "chromedp",
+			"go.etcd.io/bbolt":                "bbolt",
+			"github.com/chromedp/cdproto":     "cdproto",
+			"go.yaml.in/yaml/v3":              "yaml",
 		}
 		for _, dep := range info.Deps {
 			if name := names[dep.Path]; name != "" {
