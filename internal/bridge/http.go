@@ -143,7 +143,7 @@ func options(r *http.Request) (printing.Options, error) {
 	return opt, issue("invalid-format", "支持 PDF、SVG 或 PNG", 415)
 }
 
-// 控制台只展示最新的二十条回执，完整回执仍可通过站点自己的任务号查询。
+// 控制台按接单次序倒序显示，与本地历史保留顺序一致。
 func (s *Store) Recent() ([]Job, error) {
 	list, err := s.list()
 	if err != nil {
@@ -151,7 +151,7 @@ func (s *Store) Recent() ([]Job, error) {
 	}
 	sort.Slice(list, func(i, j int) bool { return list[i].Seq > list[j].Seq })
 	out := []Job{}
-	for _, r := range list[:min(len(list), 20)] {
+	for _, r := range list[:min(len(list), maxRecentJobs)] {
 		out = append(out, r.Job)
 	}
 	return out, nil

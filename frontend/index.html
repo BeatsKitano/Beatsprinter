@@ -55,16 +55,20 @@
       <p id="settings-notes"></p>
     </dialog>
     <main>
-      <section aria-labelledby="printer-title">
+      <section class="panel" aria-labelledby="printer-title">
         <div class="section-heading">
           <h1 id="printer-title">打印机</h1>
           <button id="refresh-printers" type="button">刷新列表</button>
         </div>
         <p id="printer-notice" role="status">正在识别系统打印队列…</p>
-        <ul id="printers" aria-label="系统打印队列"></ul>
+        <ol id="printers" aria-label="系统打印队列"></ol>
         <p id="test-receipt" role="status"></p>
       </section>
-      <h2 class="jobs-heading">打印任务</h2>
+      <section class="panel" aria-labelledby="jobs-title">
+        <div class="section-heading">
+          <h2 id="jobs-title">打印任务</h2>
+          <button id="more-jobs" type="button" aria-controls="jobs" aria-expanded="false" hidden>更多</button>
+        </div>
       <section id="empty" hidden>
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path
@@ -77,6 +81,7 @@
         <p>从上方打印测试页，或从网页提交打印。</p>
       </section>
       <div id="jobs" aria-live="polite"></div>
+      </section>
       <p id="error" role="alert" hidden></p>
     </main>
     <script type="module" src="./app.js"></script>

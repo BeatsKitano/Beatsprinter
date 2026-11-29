@@ -19,6 +19,37 @@ function node(tag, text, cls) {
   return n;
 }
 
+const previewJobCount = 5;
+let recentJobs = [];
+let expanded = false;
+const moreJobs = el("more-jobs");
+
+// 展开状态独立于后台刷新；收到新任务时仍按用户当前选择展示。
+function renderJobs() {
+  if (recentJobs.length <= previewJobCount) expanded = false;
+  moreJobs.hidden = recentJobs.length <= previewJobCount;
+  moreJobs.textContent = expanded ? "收起" : "更多";
+  moreJobs.setAttribute("aria-expanded", String(expanded));
+  const visible = expanded ? recentJobs : recentJobs.slice(0, previewJobCount);
+  const jobs = visible.map((job) => {
+    const row = node("div", "", "item"),
+      info = node("div", "");
+    info.append(
+      node("strong", job.printer),
+      node("div", job.origin + " · " + job.id, "meta"),
+    );
+    if (job.detail) info.append(node("div", job.detail, "meta"));
+    row.append(info, node("span", labels[job.state] || job.state, "status"));
+    return row;
+  });
+  el("empty").hidden = jobs.length > 0;
+  el("jobs").replaceChildren(...jobs);
+}
+moreJobs.onclick = () => {
+  expanded = !expanded;
+  renderJobs();
+};
+
 // 队列名称、来源和错误信息均作为纯文本显示。刷新时只更新变化的记录，避免打断键盘操作。
 let previous = "";
 async function refresh() {
@@ -31,19 +62,8 @@ async function refresh() {
     if (previous === snapshot) return;
     previous = snapshot;
     el("error").hidden = true;
-    const jobs = state.jobs.map((job) => {
-      const row = node("div", "", "item"),
-        info = node("div", "");
-      info.append(
-        node("strong", job.printer),
-        node("div", job.origin + " · " + job.id, "meta"),
-      );
-      if (job.detail) info.append(node("div", job.detail, "meta"));
-      row.append(info, node("span", labels[job.state] || job.state, "status"));
-      return row;
-    });
-    el("empty").hidden = jobs.length > 0;
-    el("jobs").replaceChildren(...jobs);
+    recentJobs = state.jobs;
+    renderJobs();
   } catch (error) {
     previous = "";
     el("indicator").className = "";
@@ -61,7 +81,7 @@ async function loadPrinters() {
   notice.textContent = "正在识别系统打印队列…";
   try {
     const printers = await Call.ByName("main.Desktop.Printers");
-    const rows = printers.map(({ id, name }) => {
+    const rows = printers.map(({ id, name }, index) => {
       const row = node("li", "", "printer-row");
       const button = node("button", "打印测试页");
       button.type = "button";
@@ -80,7 +100,7 @@ async function loadPrinters() {
           button.disabled = false;
         }
       };
-      row.append(node("span", name), button);
+      row.append(node("span", String(index + 1), "printer-number"), node("span", name), button);
       return row;
     });
     list.replaceChildren(...rows);

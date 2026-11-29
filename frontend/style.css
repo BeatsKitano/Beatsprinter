@@ -142,8 +142,6 @@ p {
   list-style: none;
   padding: 0;
   margin: 10px 0 0;
-  max-height: clamp(140px, 34vh, 320px);
-  overflow: auto;
 }
 .printer-row {
   padding: 8px 4px;
@@ -176,11 +174,18 @@ button:focus-visible {
   outline: 2px solid Highlight;
   outline-offset: 1px;
 }
-.jobs-heading {
-  border-bottom: 1px solid var(--border);
-  margin: 24px 0 0;
-  padding-bottom: 10px;
+/* 两张独立卡片共用页面滚动，长队列列表的第一行和最后一行都完整可见。 */
+main { display: grid; gap: 20px; }
+.panel {
+  min-width: 0;
+  padding: 16px clamp(12px, 2.5vw, 24px);
+  border: 1px solid var(--border);
+  border-radius: 12px;
 }
+.panel .section-heading h1, .panel .section-heading h2 { font-size: 20px; margin: 0; }
+.printer-row { display: grid; grid-template-columns: 2ch minmax(0, 1fr) auto; }
+.printer-number { color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; }
+.printer-row:last-child, .item:last-child { border-bottom: 0; }
 #test-receipt:empty {
   display: none;
 }

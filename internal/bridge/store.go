@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 
 	"fmt"
+	"sort"
 
 	"time"
 
@@ -19,7 +20,8 @@ import (
 const (
 	maxActive      = 32
 	maxQueuedBytes = 96 << 20
-	historyTTL     = 30 * 24 * time.Hour
+	maxRecentJobs  = 100
+	dedupTTL       = 30 * 24 * time.Hour
 )
 const (
 	queued     = "queued"
@@ -32,6 +34,7 @@ const (
 
 var jobs = []byte("jobs")
 var bodies = []byte("documents")
+var dedupKeys = []byte("evicted-job-keys")
 
 type problem struct {
 	code, message string
@@ -68,7 +71,7 @@ func Open(path string) (*Store, error) {
 	}
 	s := &Store{db: db}
 	err = db.Update(func(tx *bolt.Tx) error {
-		for _, bucket := range [][]byte{jobs, bodies} {
+		for _, bucket := range [][]byte{jobs, bodies, dedupKeys} {
 			if _, e := tx.CreateBucketIfNotExists(bucket); e != nil {
 				return e
 			}
@@ -77,7 +80,8 @@ func Open(path string) (*Store, error) {
 		if err != nil {
 			return err
 		}
-		for _, r := range list {
+		for i := range list {
+			r := &list[i]
 			switch r.State {
 			case preparing:
 				r.State = queued // 没有调用系统打印，恢复后可安全继续。
@@ -96,7 +100,7 @@ func Open(path string) (*Store, error) {
 				return err
 			}
 		}
-		return nil
+		return trimHistory(tx, list, maxRecentJobs, time.Now())
 	})
 	if err != nil {
 		db.Close()
@@ -126,6 +130,94 @@ func records(tx *bolt.Tx) ([]record, error) {
 	return list, err
 }
 
+// 淘汰可查看的回执后，短期保留哈希键、内容指纹和截止时间，防止网络重试再次出纸。
+// 这份去重信息不含队列、任务详情或文档，不参与任务历史和调度。
+type dedupEntry struct {
+	Digest string
+	Until  int64
+}
+
+func evictedKey(origin, id string) []byte {
+	digest := sha256.Sum256(key(origin, id))
+	return digest[:]
+}
+
+func evictedJob(tx *bolt.Tx, origin, id, digest string) error {
+	value := tx.Bucket(dedupKeys).Get(evictedKey(origin, id))
+	if value == nil {
+		return nil
+	}
+	var entry dedupEntry
+	if err := json.Unmarshal(value, &entry); err != nil {
+		return err
+	}
+	if time.Now().Unix() >= entry.Until {
+		return nil
+	}
+	if digest != "" && digest != entry.Digest {
+		return issue("id-conflict", "此编号已用于其他打印内容", 409)
+	}
+	return issue("receipt-expired", "本地历史已清理，此任务不会重复提交", 410)
+}
+
+// 保留所有进行中的任务，再按接单顺序从最早的终态回执开始清理。
+// 队列最多有 32 个在途任务，因此总能在 100 个名额内完整保留它们。
+func trimHistory(tx *bolt.Tx, list []record, capacity int, now time.Time) error {
+	keys := tx.Bucket(dedupKeys)
+	// 用桶自己的序号保存上次清理时刻，避免每次接单遍历整个月的去重键。
+	if now.Unix()-int64(keys.Sequence()) >= int64(time.Hour/time.Second) {
+		var expired [][]byte
+		cursor := keys.Cursor()
+		for k, v := cursor.First(); k != nil; k, v = cursor.Next() {
+			var entry dedupEntry
+			if err := json.Unmarshal(v, &entry); err != nil {
+				return err
+			}
+			if entry.Until <= now.Unix() {
+				expired = append(expired, bytes.Clone(k))
+			}
+		}
+		for _, k := range expired {
+			if err := keys.Delete(k); err != nil {
+				return err
+			}
+		}
+		if err := keys.SetSequence(uint64(now.Unix())); err != nil {
+			return err
+		}
+	}
+	excess := len(list) - capacity
+	if excess <= 0 {
+		return nil
+	}
+	sort.Slice(list, func(i, j int) bool { return list[i].Seq < list[j].Seq })
+	for _, r := range list {
+		switch r.State {
+		case submitted, failed, uncertain:
+		default:
+			continue
+		}
+		until := r.Updated.Add(dedupTTL)
+		if until.After(now) {
+			if err := put(keys, evictedKey(r.Origin, r.ID), dedupEntry{r.Digest, until.Unix()}); err != nil {
+				return err
+			}
+		}
+		k := key(r.Origin, r.ID)
+		if err := tx.Bucket(bodies).Delete(k); err != nil {
+			return err
+		}
+		if err := tx.Bucket(jobs).Delete(k); err != nil {
+			return err
+		}
+		excess--
+		if excess == 0 {
+			break
+		}
+	}
+	return nil
+}
+
 // 任务号与站点组成唯一键。检查预算、去重和持久写入同一事务，让并发重试只占一单。
 func (s *Store) enqueue(origin, id string, opt printing.Options, data []byte) (Job, error) {
 	var r record
@@ -147,6 +239,9 @@ func (s *Store) enqueue(origin, id string, opt printing.Options, data []byte) (J
 			}
 			return nil
 		}
+		if err := evictedJob(tx, origin, id, sum); err != nil {
+			return err
+		}
 		list, err := records(tx)
 		if err != nil {
 			return err
@@ -158,16 +253,13 @@ func (s *Store) enqueue(origin, id string, opt printing.Options, data []byte) (J
 			case queued, preparing, submitting:
 				active++
 				total += old.Length
-			default:
-				if now.Sub(old.Updated) > historyTTL {
-					if err := b.Delete(key(old.Origin, old.ID)); err != nil {
-						return err
-					}
-				}
 			}
 		}
 		if active >= maxActive || total > maxQueuedBytes {
 			return issue("queue-full", "本机队列已满，请稍后重试", 429)
+		}
+		if err := trimHistory(tx, list, maxRecentJobs-1, now); err != nil {
+			return err
 		}
 		seq, err := b.NextSequence()
 		if err != nil {
@@ -191,6 +283,9 @@ func (s *Store) status(origin, id string) (Job, error) {
 	err := s.db.View(func(tx *bolt.Tx) error {
 		v := tx.Bucket(jobs).Get(key(origin, id))
 		if v == nil {
+			if err := evictedJob(tx, origin, id, ""); err != nil {
+				return err
+			}
 			return issue("not-found", "没有找到本站点的任务", 404)
 		}
 		return json.Unmarshal(v, &r)

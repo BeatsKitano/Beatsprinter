@@ -41,7 +41,7 @@ Wails 3.1 的 YAML 构建需要此开关，成功后可在构建日志的 Output
 
 ### 在助手中识别打印机和试打
 
-打开桌面窗口即可看到系统发现的队列。更换或添加打印机后点击「刷新列表」。点击目标队列右侧的「打印测试页」会提交一份内置 PDF，包含中文、英文、日文、法文四行样本，每行依次印 5、7.5、10.5 pt（五号），另有 20 mm 标尺，无需打开浏览器。下方「打印任务」可查看回执。驱动纸型优先，60 × 40 mm 是测试内容尺寸。
+打开桌面窗口即可看到系统发现的队列。更换或添加打印机后点击「刷新列表」。点击目标队列右侧的「打印测试页」会提交一份内置 PDF，包含中文、英文、日文、法文四行样本，每行依次印 5、7.5、10.5 pt（五号），另有 20 mm 标尺，无需打开浏览器。打印机列表按顺序编号。下方「打印任务」默认显示最近 5 条，可点击「更多」查看至多 100 条。本地最多保留 100 条任务，包括进行中的任务；优先清理最早的终态回执。回执清理后，原去重期内（终态起 30 天）同号重试返回 HTTP 410，防止重复出纸。驱动纸型优先，60 × 40 mm 是测试内容尺寸。
 
 ### 从浏览器打印第一张标签
 
@@ -88,7 +88,7 @@ Closing the window keeps the assistant running and processing print jobs. On mac
 
 ### Find printers and print a test page
 
-Open the desktop app to see the queues discovered by the operating system. Refresh the list after adding or changing printers. Click **打印测试页** (Print test page) beside the intended queue to submit one built-in PDF with Chinese, English, Japanese and French samples at 5, 7.5 and 10.5 pt, plus a 20 mm ruler. The job list shows the receipt. The test artwork is 60 × 40 mm and uses the driver-selected stock. This action works without opening a browser.
+Open the desktop app to see the queues discovered by the operating system. Refresh the list after adding or changing printers. Click **打印测试页** (Print test page) beside the intended queue to submit one built-in PDF with Chinese, English, Japanese and French samples at 5, 7.5 and 10.5 pt, plus a 20 mm ruler. Printers are numbered. The job list shows the latest five receipts; choose **更多** (More) to see up to 100. Storage is capped at 100 jobs, preserving active work and evicting the oldest terminal receipts. Within the 30-day deduplication window, retrying an evicted job returns HTTP 410 and does not print again. The test artwork is 60 × 40 mm and uses the driver-selected stock. This action works without opening a browser.
 
 ### Print from a browser
 
