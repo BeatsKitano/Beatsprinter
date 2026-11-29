@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -29,7 +30,7 @@ func TestSettingsAndDemoResources(t *testing.T) {
 		t.Fatalf("设置未能展示服务故障或版本：%+v, %v", s, err)
 	}
 	h := demoHandler(demoAddress, bridge.Address)
-	for path, status := range map[string]int{"/": 200, "/connection.json": 200, "/demo.js": 200, "/client.js": 200, "/testpage.pdf": 200, "/wails.yaml": 404} {
+	for path, status := range map[string]int{"/": 200, "/connection.json": 200, "/demo.js": 200, "/client.js": 200, "/icons.svg": 200, "/testpage.pdf": 200, "/wails.yaml": 404} {
 		r := httptest.NewRequest("GET", "http://"+demoAddress+path, nil)
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
@@ -97,15 +98,26 @@ func TestBrowserDemoRoundTrip(t *testing.T) {
 	if _, err := chromedp.Run(ctx, chromedp.WaitReady("#print:not([disabled])")); err != nil {
 		t.Fatal("本机需要可枚举的测试队列：", err)
 	}
-	for _, tc := range []struct{ selection, format string }{{"pdf", "application/pdf"}, {"svg", "image/svg+xml"}} {
-
-		_, err := chromedp.Run(ctx, chromedp.Evaluate[bool]("document.querySelector('#format').value='"+tc.selection+"'; document.querySelector('#print').click(); true"))
+	// 先连续输入无效张数，再提交有效任务。若非法值泄漏到后端，首个回执就会错位。
+	for _, value := range []string{"", "0", "-1", "1.5", "101"} {
+		rejected, err := chromedp.Run(ctx, chromedp.Evaluate[bool](fmt.Sprintf(
+			`(() => { const input = document.querySelector('#copies'); input.value = %q; document.querySelector('#print').click(); return !input.validity.valid; })()`, value)))
+		if err != nil || !rejected {
+			t.Fatalf("网页接受了无效张数 %q：%v", value, err)
+		}
+	}
+	for _, tc := range []struct {
+		selection, format string
+		copies            int
+	}{{"pdf", "application/pdf", 1}, {"pdf", "application/pdf", 3}, {"svg", "image/svg+xml", 100}} {
+		_, err := chromedp.Run(ctx, chromedp.Evaluate[bool](fmt.Sprintf(
+			`document.querySelector('#copies').value = %d; document.querySelector('#format').value = %q; document.querySelector('#print').click(); true`, tc.copies, tc.selection)))
 		if err != nil {
 			t.Fatal(err)
 		}
 		select {
 		case result := <-submitted:
-			if result != (submission{tc.format, 1, 1}) {
+			if result != (submission{tc.format, 1, tc.copies}) {
 				t.Fatalf("异常提交：%+v", result)
 			}
 		case <-ctx.Done():

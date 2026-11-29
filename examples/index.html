@@ -55,6 +55,8 @@
       button:disabled {
         opacity: 0.5;
       }
+      .icon { width: 1em; height: 1em; margin-right: .4em; vertical-align: -.12em; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+      #copies { width: 6em; }
       output {
         overflow-wrap: anywhere;
       }
@@ -62,9 +64,9 @@
   </head>
   <body>
     <main>
-      <h1>网页打印测试</h1>
+      <h1><svg class="icon" aria-hidden="true"><use href="./icons.svg#web"></use></svg>网页打印测试</h1>
       <section>
-        <h2>打印 60 × 40 mm 标签</h2>
+        <h2><svg class="icon" aria-hidden="true"><use href="./icons.svg#printer"></use></svg>打印 60 × 40 mm 标签</h2>
         <label
           >系统队列
           <select id="printer"></select
@@ -75,10 +77,11 @@
             <option value="svg">SVG 矢量标签 · 20 mm 标尺</option>
           </select>
         </label>
-        <p>每次提交一张。四语测试页包含 5、7.5 和 10.5 pt 三档字号。</p>
-        <button id="refresh">刷新队列</button>
-        <button id="print" disabled>打印一张</button>
-        <button id="lookup">查询上次任务</button>
+        <label>打印张数（1–100） <input id="copies" type="number" min="1" max="100" step="1" value="1" required></label>
+        <p>四语测试页包含 5、7.5 和 10.5 pt 三档字号。</p>
+        <button id="refresh"><svg class="icon" aria-hidden="true"><use href="./icons.svg#refresh"></use></svg>刷新队列</button>
+        <button id="print" disabled><svg class="icon" aria-hidden="true"><use href="./icons.svg#printer"></use></svg>打印标签</button>
+        <button id="lookup"><svg class="icon" aria-hidden="true"><use href="./icons.svg#search"></use></svg>查询上次任务</button>
       </section>
       <output id="status" aria-live="polite"></output>
     </main>

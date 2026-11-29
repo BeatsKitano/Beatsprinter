@@ -19,6 +19,19 @@ function node(tag, text, cls) {
   return n;
 }
 
+// 动态按钮与静态标题使用同一组本地图标；可访问名称由按钮文字提供。
+function icon(name) {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  const use = document.createElementNS(ns, "use");
+  svg.setAttribute("class", "icon");
+  svg.setAttribute("aria-hidden", "true");
+  use.setAttribute("href", "./icons.svg#" + name);
+  svg.append(use);
+  return svg;
+}
+
+const clock = new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false });
 const previewJobCount = 5;
 let recentJobs = [];
 let expanded = false;
@@ -28,22 +41,41 @@ const moreJobs = el("more-jobs");
 function renderJobs() {
   if (recentJobs.length <= previewJobCount) expanded = false;
   moreJobs.hidden = recentJobs.length <= previewJobCount;
-  moreJobs.textContent = expanded ? "收起" : "更多";
+  el("more-label").textContent = expanded ? "收起" : "更多";
   moreJobs.setAttribute("aria-expanded", String(expanded));
   const visible = expanded ? recentJobs : recentJobs.slice(0, previewJobCount);
+  const list = el("jobs");
+  // 后台轮询会更新状态；按「来源 + 任务号」恢复展开项和键盘焦点。
+  const openKeys = new Set(Array.from(list.querySelectorAll("details[open]"), row => row.dataset.key));
+  const focusKey = document.activeElement.closest("#jobs summary")?.parentElement.dataset.key;
+  let restoreFocus;
   const jobs = visible.map((job) => {
-    const row = node("div", "", "item"),
-      info = node("div", "");
-    info.append(
-      node("strong", job.printer),
-      node("div", job.origin + " · " + job.id, "meta"),
-    );
-    if (job.detail) info.append(node("div", job.detail, "meta"));
-    row.append(info, node("span", labels[job.state] || job.state, "status"));
+    const row = node("details", "", "item");
+    row.dataset.key = JSON.stringify([job.origin, job.id]);
+    row.open = openKeys.has(row.dataset.key);
+    const summary = node("summary", "");
+    const name = node("strong", job.printer);
+    name.title = job.printer;
+    const time = node("time", "");
+    const created = new Date(job.created);
+    if (Number.isFinite(created.getTime())) {
+      time.textContent = clock.format(created);
+      time.dateTime = job.created;
+      time.title = created.toLocaleString();
+    }
+    const status = node("span", labels[job.state] || job.state, "status");
+    status.dataset.state = job.state;
+    summary.append(icon("down"), name, time, status);
+    if (row.dataset.key === focusKey) restoreFocus = summary;
+    const info = node("div", "", "job-detail");
+    info.append(node("div", job.origin + " · " + job.id));
+    if (job.detail) info.append(node("div", job.detail));
+    row.append(summary, info);
     return row;
   });
   el("empty").hidden = jobs.length > 0;
-  el("jobs").replaceChildren(...jobs);
+  list.replaceChildren(...jobs);
+  restoreFocus?.focus({ preventScroll: true });
 }
 moreJobs.onclick = () => {
   expanded = !expanded;
@@ -78,12 +110,14 @@ async function loadPrinters() {
   refreshButton.disabled = true;
   const list = el("printers");
   const notice = el("printer-notice");
+  el("printer-count").textContent = "";
   notice.textContent = "正在识别系统打印队列…";
   try {
     const printers = await Call.ByName("main.Desktop.Printers");
     const rows = printers.map(({ id, name }, index) => {
       const row = node("li", "", "printer-row");
       const button = node("button", "打印测试页");
+      button.prepend(icon("printer"));
       button.type = "button";
       button.title = "一页四语测试：5、7.5、10.5 pt，含 20 mm 标尺";
       button.setAttribute("aria-label", "向 " + name + " 打印测试页");
@@ -104,8 +138,9 @@ async function loadPrinters() {
       return row;
     });
     list.replaceChildren(...rows);
+    el("printer-count").textContent = rows.length ? rows.length + " 个队列" : "";
     notice.textContent = rows.length
-      ? "识别到 " + rows.length + " 个系统队列"
+      ? ""
       : "未发现打印机。请先在系统中添加打印机，然后刷新列表。";
   } catch (error) {
     list.replaceChildren();
@@ -115,10 +150,32 @@ async function loadPrinters() {
   }
 }
 // 设置使用独立查询。端口占用或数据库启动失败时也可以看到地址、版本和错误原因。
-const settings = el("settings-dialog");
+const settings = el("settings-page");
+const home = el("home-page");
+const settingsButton = el("settings-button");
+const backButton = el("back-home");
+let homeScroll = 0;
+
+// 两个页面保留各自的 DOM；返回时恢复列表的滚动位置、展开项和键盘焦点。
+function goHome() {
+  settings.hidden = true;
+  home.hidden = false;
+  settingsButton.hidden = false;
+  window.scrollTo(0, homeScroll);
+  settingsButton.focus({ preventScroll: true });
+}
+backButton.onclick = goHome;
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && !settings.hidden) goHome();
+});
 const openDemo = el("open-demo");
-el("settings-button").onclick = async () => {
-  settings.showModal();
+settingsButton.onclick = async () => {
+  homeScroll = window.scrollY;
+  home.hidden = true;
+  settingsButton.hidden = true;
+  settings.hidden = false;
+  window.scrollTo(0, 0);
+  backButton.focus({ preventScroll: true });
   openDemo.disabled = true;
   el("settings-error").textContent = "";
   try {

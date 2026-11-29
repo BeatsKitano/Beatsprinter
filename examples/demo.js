@@ -49,6 +49,10 @@ function action(id, fn) {
 }
 action("refresh", refresh);
 action("print", async () => {
+  // 使用数值输入框的整数和范围约束；非法数量在读取样张和发起任务前提示。
+  const quantity = el("copies");
+  if (!quantity.reportValidity()) return;
+  const copies = quantity.valueAsNumber;
   // PDF 使用与桌面测试按钮相同的四语样张，但仍通过网页 SDK 提交。
   const client = await connection;
   const printer = el("printer").value;
@@ -64,6 +68,7 @@ action("print", async () => {
     await client.print({
       jobId,
       printer,
+      copies,
       width: 60,
       height: 40,
       document,

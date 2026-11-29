@@ -41,13 +41,13 @@ Wails 3.1 的 YAML 构建需要此开关，成功后可在构建日志的 Output
 
 ### 在助手中识别打印机和试打
 
-打开桌面窗口即可看到系统发现的队列。更换或添加打印机后点击「刷新列表」。点击目标队列右侧的「打印测试页」会提交一份内置 PDF，包含中文、英文、日文、法文四行样本，每行依次印 5、7.5、10.5 pt（五号），另有 20 mm 标尺，无需打开浏览器。打印机列表按顺序编号。下方「打印任务」默认显示最近 5 条，可点击「更多」查看至多 100 条。本地最多保留 100 条任务，包括进行中的任务；优先清理最早的终态回执。回执清理后，原去重期内（终态起 30 天）同号重试返回 HTTP 410，防止重复出纸。驱动纸型优先，60 × 40 mm 是测试内容尺寸。
+打开桌面窗口即可看到系统发现的队列。更换或添加打印机后点击「刷新列表」。点击目标队列右侧的「打印测试页」会提交一份内置 PDF，包含中文、英文、日文、法文四行样本，每行依次印 5、7.5、10.5 pt（五号），另有 20 mm 标尺，无需打开浏览器。打印机列表按顺序编号。点开单条任务可查看来源、任务号和完整回执。下方「打印任务」默认显示最近 5 条，可点击「更多」查看至多 100 条。本地最多保留 100 条任务，包括进行中的任务；优先清理最早的终态回执。回执清理后，原去重期内（终态起 30 天）同号重试返回 HTTP 410，防止重复出纸。驱动纸型优先，60 × 40 mm 是测试内容尺寸。
 
 ### 从浏览器打印第一张标签
 
-1. 打开助手右上角「设置 → 网页测试」，默认浏览器会打开本机示例，无需 Node.js。
+1. 打开助手右上角「设置 → 网页测试」，设置在主窗口内打开，点击「返回」可回到列表。选择「网页测试」后默认浏览器会打开本机示例，无需 Node.js。
 2. 设置中可查看服务状态、地址、端口、依赖和版本说明。打印 API 监听回环端口 17861，Demo 默认 17862，被占用时显示实际分配的端口。
-3. 选择系统打印队列和四语 PDF 或 SVG，点击「打印一张」。点击「查询上次任务」可读取同一任务的回执。
+3. 选择系统打印队列和四语 PDF 或 SVG，输入 1–100 的整数（默认 1），点击「打印标签」。点击「查询上次任务」可读取同一任务的回执。
 4. 在助手中查看任务状态。若显示“请核对出纸”，先查看实物和系统队列，再决定是否补打。
 
 业务网站可直接导入 [浏览器 SDK](sdk/client.js)，集成方式见[完整示例](examples/demo.js)。助手运行期间，任何能连接到该回环服务的网站都可以枚举队列并提交任务。浏览器自身可能要求用户允许本地网络访问。
@@ -88,13 +88,13 @@ Closing the window keeps the assistant running and processing print jobs. On mac
 
 ### Find printers and print a test page
 
-Open the desktop app to see the queues discovered by the operating system. Refresh the list after adding or changing printers. Click **打印测试页** (Print test page) beside the intended queue to submit one built-in PDF with Chinese, English, Japanese and French samples at 5, 7.5 and 10.5 pt, plus a 20 mm ruler. Printers are numbered. The job list shows the latest five receipts; choose **更多** (More) to see up to 100. Storage is capped at 100 jobs, preserving active work and evicting the oldest terminal receipts. Within the 30-day deduplication window, retrying an evicted job returns HTTP 410 and does not print again. The test artwork is 60 × 40 mm and uses the driver-selected stock. This action works without opening a browser.
+Open the desktop app to see the queues discovered by the operating system. Refresh the list after adding or changing printers. Click **打印测试页** (Print test page) beside the intended queue to submit one built-in PDF with Chinese, English, Japanese and French samples at 5, 7.5 and 10.5 pt, plus a 20 mm ruler. Printers are numbered. Select a job to expand its source, ID and receipt. The job list shows the latest five receipts; choose **更多** (More) to see up to 100. Storage is capped at 100 jobs, preserving active work and evicting the oldest terminal receipts. Within the 30-day deduplication window, retrying an evicted job returns HTTP 410 and does not print again. The test artwork is 60 × 40 mm and uses the driver-selected stock. This action works without opening a browser.
 
 ### Print from a browser
 
-1. Open **设置 → 网页测试** (Settings → Web test) to launch the bundled demo in your default browser. No Node.js installation is required.
+1. Open **设置 → 网页测试** (Settings → Web test) to launch the bundled demo in your default browser. Settings opens in the main window. Choose **返回** (Back) to return to your list. No Node.js installation is required.
 2. Settings shows the running services, ports, dependencies and release notes. The API listens on loopback port 17861. The demo prefers port 17862 and displays its assigned port if that port is busy.
-3. Choose an installed queue and the multilingual PDF or SVG sample. Print one label, then use the lookup button to check its receipt.
+3. Choose an installed queue and the multilingual PDF or SVG sample. Enter 1–100 labels (default 1) and click **打印标签** (Print labels). The selected copies are submitted as a single job. Use the lookup button to check its receipt.
 4. Check the job in the desktop app. If its outcome is uncertain, check the physical output and OS queue before deciding whether to reprint.
 
 Integrate the [browser SDK](sdk/client.js) using the [working example](examples/demo.js). Any website that can reach the running local assistant can list queues and submit jobs. Browsers may ask permission for a secure website to access a local network service.

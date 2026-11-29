@@ -13,6 +13,13 @@
   --border: #dedee3;
   --glyph: #a5a7ae;
   --danger: #ac242a;
+  --accent: #0066bc;
+  --accent-fill: #0878cb;
+  --separator: #e9e9ed;
+  --group-head: #fafafb;
+  --icon-blue: #e5f2fc;
+  --icon-indigo: #efedfb;
+  --indigo: #6454a6;
 }
 :root[data-appearance="dark"] {
   color-scheme: dark;
@@ -23,198 +30,126 @@
   --border: #414147;
   --glyph: #83858e;
   --danger: #ff9da2;
+  --accent: #84c8ff;
+  --accent-fill: #086bb6;
+  --separator: #38383d;
+  --group-head: #262629;
+  --icon-blue: #17384e;
+  --icon-indigo: #353047;
+  --indigo: #c3b7ea;
 }
 * {
   box-sizing: border-box;
 }
 body {
   margin: 0;
-  background: var(--surface);
+  background: var(--bar);
   color: var(--text);
 }
-[hidden] {
-  display: none !important;
-}
+[hidden], #test-receipt:empty, #printer-notice:empty { display: none !important; }
+header, .toolbar, .brand, .service, .section-heading, .printer-heading,
+h1, h2, button { display: flex; align-items: center; gap: 7px; }
 header {
   position: sticky;
   top: 0;
   z-index: 1;
-  background: var(--bar);
-  border-bottom: 1px solid var(--border);
-  padding: 10px clamp(16px, 4vw, 36px);
-  display: flex;
   justify-content: space-between;
-  align-items: center;
-}
-.brand,
-.service {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.brand strong {
-  font-size: 19px;
-  letter-spacing: -0.65px;
-}
-.service,
-.meta,
-.status {
-  font-size: 12px;
-  color: var(--muted);
-}
-.service i {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--glyph);
-}
-.service .online {
-  background: #26994c;
-}
-main {
-  max-width: 1040px;
-  margin: auto;
-  padding: 26px clamp(16px, 4vw, 36px);
-}
-h1 {
-  font-size: 26px;
-  letter-spacing: -0.8px;
+  background: var(--surface);
   border-bottom: 1px solid var(--border);
-  margin: 0;
-  padding-bottom: 14px;
+  padding: 6px clamp(12px, 2.4vw, 24px);
 }
-#empty {
-  text-align: center;
-  min-height: clamp(160px, 30vh, 300px);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
+.brand strong { font-size: 17px; letter-spacing: -.6px; }
+.service, #printer-count, .job-detail, time, .status { font-size: 12px; color: var(--muted); }
+.service i, .status::before {
+  display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--glyph);
 }
-#empty svg {
-  width: 72px;
-  height: 72px;
-  color: var(--glyph);
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.15;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-h2 {
-  font-size: 20px;
-  margin: 18px 0 0;
-}
-p {
-  font-size: 14px;
-  color: var(--muted);
-  margin: 5px 0;
-}
-.item {
-  padding: 14px 0;
-  border-bottom: 1px solid var(--border);
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 10px;
-  overflow-wrap: anywhere;
-}
-.status {
-  white-space: nowrap;
-}
-#error {
-  color: var(--danger);
-}
-
-/* 打印机较多时列表独立滚动，任务回执仍可在下方查看。长队列名称可换行。 */
-.section-heading,
-.printer-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-.section-heading h1 {
-  border: 0;
-  padding: 0;
-}
-#printers {
-  list-style: none;
-  padding: 0;
-  margin: 10px 0 0;
-}
-.printer-row {
-  padding: 8px 4px;
-  border-bottom: 1px solid var(--border);
-}
-.printer-row span {
-  overflow-wrap: anywhere;
-  min-width: 0;
+.service .online, .status[data-state="submitted"]::before { background: #26994c; }
+.icon {
+  width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor;
+  stroke-width: 1.7; stroke-linejoin: round; stroke-linecap: round;
 }
 button {
-  font: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  border: 1px solid var(--border);
-  border-radius: 7px;
-  background: var(--bar);
-  color: var(--text);
-  padding: 5px 12px;
-  white-space: nowrap;
-  cursor: pointer;
+  font-family: inherit; font-size: 12px; font-weight: 500; line-height: 1.4;
+  min-height: 25px; padding: 2px 8px; gap: 5px;
+  color: var(--text); background: var(--surface); border: 1px solid var(--border);
+  border-radius: 6px; cursor: pointer; white-space: nowrap;
 }
-button:hover {
-  border-color: var(--glyph);
+button:hover { background: var(--bar); border-color: var(--glyph); }
+button:disabled { opacity: .55; cursor: default; }
+button:focus-visible, summary:focus-visible { outline: 2px solid Highlight; outline-offset: 1px; }
+button .icon { width: 13px; height: 13px; }
+main { max-width: 1040px; margin: auto; padding: 12px clamp(10px, 2.4vw, 24px); display: grid; gap: 10px; }
+.panel { min-width: 0; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); box-shadow: 0 1px 2px #00000008; }
+.section-heading { justify-content: space-between; }
+.panel .section-heading { padding: 7px 14px; border-bottom: 1px solid var(--separator); min-height: 40px;
+  background: var(--group-head); border-radius: 12px 12px 0 0; }
+h1, h2 { font-size: 16px; line-height: 1.3; margin: 0; }
+h1 .icon, h2 .icon { color: var(--muted); width: 17px; height: 17px; }
+/* 分组图标使用低饱和色区分设备和记录，同一颜色也用于对应操作。 */
+.panel h1 .icon, .panel h2 .icon {
+  width: 25px; height: 25px; padding: 4px; border-radius: 7px;
+  color: var(--accent); background: var(--icon-blue);
 }
-button:disabled {
-  opacity: 0.55;
-  cursor: default;
-}
-button:focus-visible {
-  outline: 2px solid Highlight;
-  outline-offset: 1px;
-}
-/* 两张独立卡片共用页面滚动，长队列列表的第一行和最后一行都完整可见。 */
-main { display: grid; gap: 20px; }
-.panel {
-  min-width: 0;
-  padding: 16px clamp(12px, 2.5vw, 24px);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-}
-.panel .section-heading h1, .panel .section-heading h2 { font-size: 20px; margin: 0; }
-.printer-row { display: grid; grid-template-columns: 2ch minmax(0, 1fr) auto; }
-.printer-number { color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; }
+#jobs-title .icon, #dependencies-title .icon { color: var(--indigo); background: var(--icon-indigo); }
+.printer-heading { gap: 10px; }
+p { font-size: 13px; color: var(--muted); margin: 5px 0; }
+.panel > p { margin: 7px 12px; }
+#printers { list-style: none; padding: 0; margin: 0; }
+.printer-row, .item { margin: 0 14px; border-bottom: 1px solid var(--separator); }
 .printer-row:last-child, .item:last-child { border-bottom: 0; }
-#test-receipt:empty {
-  display: none;
+.printer-row {
+  display: grid; grid-template-columns: 2ch minmax(0,1fr) auto; gap: 10px; align-items: center;
+  min-height: 32px; padding: 3px 0; font-size: 13px; overflow-wrap: anywhere;
 }
+.printer-number { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; text-align: right; }
+.printer-row button, #refresh-printers, #more-jobs, #back-home {
+  color: var(--accent); background: transparent; border-color: transparent;
+}
+.printer-row button:hover, #refresh-printers:hover, #more-jobs:hover, #back-home:hover { background: var(--icon-blue); }
 
-/* 原生对话框负责焦点限制、Esc 关闭和关闭后的焦点恢复。 */
-.toolbar { display: flex; align-items: center; gap: 12px; }
-dialog {
-  width: min(540px, calc(100% - 32px));
-  max-height: calc(100% - 32px);
-  overflow: auto;
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  padding: 22px;
-  background: var(--surface);
-  color: var(--text);
-  box-shadow: 0 12px 50px #0003;
+/* 摘要保留名称、时间与状态；回执按需展开，长任务号可完整换行。 */
+summary { display: grid; grid-template-columns: 12px minmax(0,1fr) auto auto; align-items: center; gap: 8px;
+  padding: 6px 2px; min-height: 32px; font-size: 13px; cursor: pointer; list-style: none; }
+summary::-webkit-details-marker { display: none; }
+summary:hover { background: var(--bar); }
+summary strong { font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+summary > .icon { width: 12px; color: var(--muted); transform: rotate(-90deg); }
+details[open] > summary .icon { transform: none; }
+#more-jobs[aria-expanded="true"] .icon { transform: rotate(180deg); }
+time { font-variant-numeric: tabular-nums; }
+.status { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+.status::before { content: ""; }
+.status[data-state="failed"] { color: var(--danger); }
+.status[data-state="failed"]::before { background: var(--danger); }
+.status[data-state="uncertain"]::before { background: #bd7915; }
+.job-detail { padding: 0 2px 8px 22px; overflow-wrap: anywhere; user-select: text; }
+#empty { padding: 15px 12px; }
+#empty h2 { font-size: 14px; }
+#empty p { margin-bottom: 0; }
+#error { color: var(--danger); }
+
+/* 设置是同一窗口中的第二页。分组列表共用控制台的标题栏和分隔线。 */
+.toolbar { gap: 12px; }
+#settings-page { max-width: 800px; }
+.settings-navigation { display: flex; align-items: center; gap: 12px; margin: 2px 0 3px; }
+.settings-navigation h1 { font-size: 19px; }
+#settings-page dl {
+  display: grid; grid-template-columns: minmax(76px, auto) minmax(0, 1fr);
+  margin: 0 14px; font-size: 13px;
 }
-dialog::backdrop { background: #0005; }
-dialog h2 { font-size: 16px; margin: 18px 0 6px; }
-dialog dl { margin: 0 0 12px; display: grid; grid-template-columns: auto 1fr; font-size: 13px; }
-dialog dt, dialog dd { margin: 0; padding: 6px 0; border-bottom: 1px solid var(--border); }
-dialog dt { padding-right: 16px; color: var(--muted); }
-dialog dd { overflow-wrap: anywhere; }
-.primary { background: #1262c9; border-color: transparent; color: white; }
+#settings-page dt, #settings-page dd { margin: 0; padding: 8px 0; border-bottom: 1px solid var(--separator); }
+#settings-page dt { padding-right: 16px; color: var(--muted); }
+#settings-page dd { overflow-wrap: anywhere; user-select: text; }
+#settings-page dt:last-of-type, #settings-page dd:last-of-type { border-bottom: none; }
+.version-notes { padding: 10px 14px; font-size: 13px; }
+.version-notes p { margin: 4px 0 0; }
+.primary, .primary:hover { background: var(--accent-fill); color: #fff; border-color: transparent; }
 #settings-error { color: var(--danger); }
-
+#settings-error:empty { display: none; }
 /* 分段按钮使用原生单选框，支持方向键切换、读屏和系统焦点样式。 */
 #theme-switch {
   display: inline-flex;
+  background: var(--bar);
   margin: 0;
   padding: 2px;
   min-width: 0;
@@ -231,8 +166,8 @@ dialog dd { overflow-wrap: anywhere; }
   white-space: nowrap;
 }
 #theme-switch span {
-  display: block;
-  padding: 3px 9px;
+  display: grid; place-items: center;
+  width: 31px; height: 24px;
   border-radius: 5px;
   font-size: 13px;
   color: var(--muted);

@@ -11,9 +11,9 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
-// 仅把这四个公开文件交给浏览器。桌面控制台、任务数据库和本机文件均不在静态路由中。
+// 仅把显式列出的公开文件交给浏览器。桌面控制台、任务数据库和本机文件均不在静态路由中。
 //
-//go:embed examples/index.html examples/demo.js sdk/client.js internal/bridge/testpage.pdf
+//go:embed examples/index.html examples/demo.js sdk/client.js internal/bridge/testpage.pdf frontend/icons.svg
 var demoFiles embed.FS
 
 const demoAddress = "127.0.0.1:17862"
@@ -27,7 +27,7 @@ func demoHandler(host, apiAddress string) http.Handler {
 	})
 	for route, file := range map[string]string{
 		"/{$}": "examples/index.html", "/demo.js": "examples/demo.js",
-		"/client.js": "sdk/client.js", "/testpage.pdf": "internal/bridge/testpage.pdf",
+		"/icons.svg": "frontend/icons.svg", "/client.js": "sdk/client.js", "/testpage.pdf": "internal/bridge/testpage.pdf",
 	} {
 		mux.HandleFunc("GET "+route, func(w http.ResponseWriter, r *http.Request) {
 			http.ServeFileFS(w, r, demoFiles, file)
