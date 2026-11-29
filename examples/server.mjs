@@ -1,0 +1,31 @@
+import http from "node:http";
+import { readFile } from "node:fs/promises";
+// 仅发布示例页面和 SDK；避免静态服务器意外暴露源码、Git 元数据或用户文件。
+const files = new Map([
+  ["/", ["./index.html", "text/html"]],
+  ["/demo.js", ["./demo.js", "text/javascript"]],
+  ["/client.js", ["../sdk/client.js", "text/javascript"]],
+]);
+http
+  .createServer(async (req, res) => {
+    const resource = files.get(req.url);
+    if (req.method !== "GET" || !resource) {
+      res.writeHead(404);
+      res.end();
+      return;
+    }
+    try {
+      const data = await readFile(new URL(resource[0], import.meta.url));
+      res.writeHead(200, {
+        "Content-Type": resource[1] + "; charset=utf-8",
+        "Cache-Control": "no-store",
+      });
+      res.end(data);
+    } catch {
+      res.writeHead(500);
+      res.end();
+    }
+  })
+  .listen(17862, "127.0.0.1", () =>
+    console.log("浏览器示例：http://127.0.0.1:17862"),
+  );

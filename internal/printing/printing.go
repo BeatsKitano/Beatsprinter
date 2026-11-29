@@ -1,0 +1,89 @@
+// Package printing 将内容合成与驱动提交分开，使队列能准确记录“可能已经出纸”的时刻。
+package printing
+
+import (
+	"context"
+	"fmt"
+	"math"
+	"os"
+	"path/filepath"
+	"time"
+)
+
+const MaxSheets = 100
+const MaxBytes = 16 << 20
+const prepareTimeout = 45 * time.Second
+
+// Size 的两个维度一律为毫米；零值代表系统未提供可信的物理尺寸。
+type Size struct {
+	Width  float64 `json:"width"`
+	Height float64 `json:"height"`
+}
+
+func (s Size) Valid() bool {
+	return s.Width >= 1 && s.Width <= 2000 && s.Height >= 1 && s.Height <= 2000 && !math.IsNaN(s.Width+s.Height)
+}
+
+type Options struct {
+	Size
+	Printer string `json:"printer"`
+	Copies  int    `json:"copies"`
+	Type    string `json:"type"`
+}
+type Printer struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+type media struct {
+	Size
+	keyword string
+}
+type Prepared struct {
+	File   string
+	Notes  string
+	Submit func(context.Context) (string, error)
+	Close  func()
+}
+
+// Prepare 只读取所选队列。文件写入独立的私有目录，任何准备错误都不会触发驱动。
+func (r *Renderer) Prepare(parent context.Context, opt Options, data []byte) (*Prepared, error) {
+	ctx, cancel := context.WithTimeout(parent, prepareTimeout)
+	defer cancel()
+	devices, err := Printers(ctx)
+	if err != nil {
+		return nil, err
+	}
+	found := false
+	for _, p := range devices {
+		if p.ID == opt.Printer {
+			found = true
+			break
+		}
+	}
+	if !found {
+		return nil, fmt.Errorf("队列 %q 已不可用，请刷新列表", opt.Printer)
+	}
+	stock := selectedMedia(ctx, opt.Printer)
+	page, source := stock.Size, "驱动"
+	if !page.Valid() {
+		page = opt.Size
+		source = "模板"
+	}
+	dir, err := os.MkdirTemp("", "beatsprinter-job-")
+	if err != nil {
+		return nil, err
+	}
+	file := filepath.Join(dir, "document.pdf")
+	cleanup := func() { _ = os.RemoveAll(dir) }
+	pdf, err := r.Document(ctx, opt, data, page)
+	if err != nil {
+		cleanup()
+		return nil, err
+	}
+	if err = os.WriteFile(file, pdf, 0600); err != nil {
+		cleanup()
+		return nil, err
+	}
+	return &Prepared{File: file, Notes: fmt.Sprintf("%s纸型 %.2f×%.2f mm · 100%%", source, page.Width, page.Height),
+		Close: cleanup, Submit: func(ctx context.Context) (string, error) { return spool(ctx, opt, file, page, stock.keyword) }}, nil
+}

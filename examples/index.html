@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Beatsprinter · 浏览器示例</title>
+    <style>
+      body {
+        font:
+          16px/1.6 system-ui,
+          sans-serif;
+        color: #18324e;
+        background: #f4f7f9;
+        margin: 0;
+      }
+      main {
+        max-width: 650px;
+        margin: 50px auto;
+        padding: 24px;
+      }
+      section {
+        background: white;
+        border: 1px solid #cad8e1;
+        border-radius: 12px;
+        padding: 20px;
+        margin: 18px 0;
+      }
+      h1,
+      h2 {
+        margin: 0 0 8px;
+      }
+      h2 {
+        font-size: 18px;
+      }
+      label {
+        display: block;
+        margin-top: 8px;
+      }
+      input,
+      select,
+      button {
+        font: inherit;
+        padding: 6px;
+        border-radius: 6px;
+        max-width: 100%;
+        box-sizing: border-box;
+      }
+      button {
+        background: #173d70;
+        color: white;
+        border: 0;
+        padding: 7px 14px;
+        margin: 6px 0;
+      }
+      button:disabled {
+        opacity: 0.5;
+      }
+      output {
+        overflow-wrap: anywhere;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>浏览器标签打印</h1>
+      <section>
+        <h2>打印 60 × 40 mm 标签</h2>
+        <label
+          >系统队列
+          <select id="printer"></select
+        ></label>
+        <button id="refresh">刷新队列</button>
+        <button id="print" disabled>打印一张</button>
+        <button id="lookup">查询上次任务</button>
+      </section>
+      <output id="status" aria-live="polite"></output>
+    </main>
+    <script type="module" src="/demo.js"></script>
+  </body>
+</html>

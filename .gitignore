@@ -1,0 +1,9 @@
+# Wails 按当前平台生成绑定、安装包及调试二进制。
+/build/bin/
+/frontend/wailsjs/
+/Beatsprinter
+*.log
+.DS_Store
+/bin/
+/.wails/
+/wails_windows_*.syso

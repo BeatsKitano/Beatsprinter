@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'"
+    />
+    <title>Beatsprinter</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <img src="./icon.png" alt="" width="42" height="42" /><strong
+          >Beatsprinter</strong
+        >
+      </div>
+      <div class="service" role="status">
+        <i id="indicator"></i><span id="address">正在连接</span>
+      </div>
+    </header>
+    <main>
+      <h1>打印任务</h1>
+      <section id="empty" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            d="M6.5 8V3.5h11V8M6 17H3.5A1.5 1.5 0 0 1 2 15.5v-6A1.5 1.5 0 0 1 3.5 8h17A1.5 1.5 0 0 1 22 9.5v6a1.5 1.5 0 0 1-1.5 1.5H18"
+          />
+          <rect x="6" y="14" width="12" height="7" rx="1.3" />
+          <path d="M9 17.5h6m2.5-6.5h.5" />
+        </svg>
+        <h2>暂无打印任务</h2>
+        <p>在网页中选择打印机并打印，任务会显示在这里。</p>
+      </section>
+      <div id="jobs" aria-live="polite"></div>
+      <p id="error" role="alert" hidden></p>
+    </main>
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

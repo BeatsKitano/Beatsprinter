@@ -1,0 +1,105 @@
+# Beatsprinter
+
+<img src="frontend/icon.png" width="96" height="96" alt="Beatsprinter">
+
+[中文](#中文) · [English](#english)
+
+## 中文
+
+Beatsprinter 是一款独立的开源浏览器打印助手。网站把 PDF、SVG 或 PNG 交给本地 Go 服务，用户在 Wails 桌面窗口查看本机任务。支持标签和普通文档，打印使用用户已配置的系统队列。
+
+通过验证的 GitHub Actions 运行会在 **Artifacts** 提供该次构建的 macOS 和 Windows 开发包。[查看构建记录](https://github.com/BeatsKitano/Beatsprinter/actions/workflows/build.yml)。
+
+### 运行与构建
+
+使用 **Go 1.27.4 和 Wails v3.1.0**。macOS 构建需要 Xcode 命令行工具，Windows 10/11 桌面界面需要 WebView2 Runtime。PDF 输入直接由 Go 处理；SVG 和 PNG 转 PDF 需要本机可用的 Chrome 或 Edge。桌面前端已嵌入程序。可选的网页示例使用 Node.js。
+
+在已克隆的项目目录运行：
+
+```sh
+go version
+go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
+go run .
+```
+
+将 Go 的二进制安装目录加入 PATH。用 Wails 构建当前平台应用：
+
+```sh
+# macOS
+WAILS_EXP_USE_WAKE=1 wails3 build
+```
+
+```powershell
+# Windows PowerShell
+$env:WAILS_EXP_USE_WAKE = '1'
+wails3 build
+```
+
+Wails 3.1 的 YAML 构建需要此开关，成功后可在构建日志的 Output 区找到产物。自行构建的应用供本地验证，面向用户分发时需要单独完成签名和平台验收。
+
+### 从浏览器打印第一张标签
+
+1. 启动助手，然后在另一个终端运行 `node examples/server.mjs`。
+2. 在浏览器打开 `http://127.0.0.1:17862`。网页会自动读取本机队列。
+3. 选择实际安装的打印队列。点击打印会提交一张含 20 mm 标尺的标签。
+4. 在助手中查看任务状态。若显示“请核对出纸”，先查看实物和系统队列，再决定是否补打。
+
+业务网站可直接导入 [浏览器 SDK](sdk/client.js)，集成方式见[完整示例](examples/demo.js)。助手运行期间，任何能连接到该回环服务的网站都可以枚举队列并提交任务。浏览器自身可能要求用户允许本地网络访问。
+
+### 尺寸、清晰度与出纸
+
+- 模板宽高使用毫米。助手优先采用目标驱动报告的纸型尺寸，无法取得尺寸时采用本单模板尺寸。内容左上对齐并按原尺寸合成，超出当前页的部分裁切，较大的页面留白。换卷后由用户在驱动中选择实际纸型，由设备处理间隙。
+- macOS 将合成的 PDF 交给 CUPS。Windows 使用系统 PDF 渲染器按设备分辨率绘制后交给 GDI 驱动，当前上限为 600 DPI 和每页 2400 万像素。Windows 的最终提交包含栅格化。优先使用定稿 PDF 或自包含 SVG，中文小字建议使用系统已有字体或嵌入字体的 PDF。
+- 同一来源用相同任务号和相同内容重试时复用回执。每个打印机队列按接单顺序提交，提交结果不确定时保留记录供人工核对。“已提交系统”表示系统队列已接单；实际张数、条码可读性和停在标签间隙的位置需用对应设备确认。
+
+### 验证与贡献
+
+`go test ./...` 检查重复提交、站点隔离、崩溃恢复和页面旋转。设置 `BEATSPRINTER_RENDER_TEST=1` 可运行真实浏览器离线渲染测试；安装 Poppler 的 `pdftoppm` 后还会测量 20 mm 标尺并检查裁切。测试均可在无实体打印机的环境运行。硬件兼容性应按操作系统、驱动、打印机和纸张组合记录。
+
+## English
+
+Beatsprinter is an independent, open-source browser print assistant. Websites send PDF, SVG or PNG documents to a local Go service. Users inspect jobs in a Wails desktop window. Labels and office documents print through the configured operating-system queues.
+
+Successful GitHub Actions runs provide downloadable macOS and Windows development builds under **Artifacts**. [View builds](https://github.com/BeatsKitano/Beatsprinter/actions/workflows/build.yml).
+
+### Run and build
+
+Use **Go 1.27.4 and Wails v3.1.0**. Building on macOS requires Xcode Command Line Tools. On Windows 10/11, the desktop UI requires the WebView2 Runtime. PDF input is handled directly in Go. SVG and PNG conversion requires a locally installed Chrome or Edge. The desktop UI is embedded. Node.js is optional and runs the browser demo.
+
+From a clone of this repository:
+
+```sh
+go version
+go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
+go run .
+```
+
+Add the Go binary installation directory to PATH. To build for the current platform, run `WAILS_EXP_USE_WAKE=1 wails3 build` on macOS. On Windows PowerShell, set `$env:WAILS_EXP_USE_WAKE = '1'` and run `wails3 build`. Wails 3.1 requires the flag for YAML projects. The Output section lists the resulting application. Local builds are intended for evaluation. Distribution requires signing and platform acceptance testing.
+
+### Print from a browser
+
+1. Start the assistant. In another terminal run `node examples/server.mjs`.
+2. Open `http://127.0.0.1:17862` in a browser. The page automatically lists the local queues.
+3. Select an installed queue. Clicking Print submits one label containing a 20 mm ruler.
+4. Check the job in the desktop app. If its outcome is uncertain, check the physical output and OS queue before deciding whether to reprint.
+
+Integrate the [browser SDK](sdk/client.js) using the [working example](examples/demo.js). Any website that can reach the running local assistant can list queues and submit jobs. Browsers may ask permission for a secure website to access a local network service.
+
+### Print behavior and verification
+
+- Supply content dimensions in millimetres. The assistant composes content at its original size, aligned to the top left of the driver-selected page. Smaller pages clip content and larger pages leave whitespace. If the driver cannot report physical dimensions, the job uses its template dimensions. After a roll change, select the installed stock in the driver. Gap sensing belongs to the device.
+- On macOS the composed PDF goes to CUPS. On Windows the system PDF renderer rasterizes pages for GDI at device resolution, capped at 600 DPI and 24 megapixels per page. Prefer final-form PDF or self-contained SVG. For small multilingual text, use installed fonts or a PDF with embedded fonts.
+- The same origin, job ID and payload return the same job receipt. Each printer has its own FIFO submission queue. An interrupted submission is recorded as uncertain and requires operator review. OS queue acceptance and physical output are separate events.
+- Run `go test ./...` for deduplication, origin isolation, recovery and rotated page geometry. Set `BEATSPRINTER_RENDER_TEST=1` to exercise the browser renderer offline. Installing Poppler's `pdftoppm` also enables a 20 mm ruler and clipping check. These tests use no physical printer. Verify sheet count, gap alignment and barcode readability on each supported hardware/driver combination.
+
+### Project layout / 项目结构
+
+| Path | 职责 | Purpose |
+| --- | --- | --- |
+| `main.go`, `frontend/` | 桌面窗口与任务查看 | Desktop UI and application lifecycle |
+| `internal/bridge/` | 浏览器协议、持久化与队列 | Browser protocol, storage and dispatch |
+| `internal/printing/` | PDF 合成与系统驱动适配 | Page composition and OS print adapters |
+| `sdk/`, `examples/` | 浏览器客户端及可运行示例 | Browser SDK and runnable example |
+| `build/`, `wails.yaml` | 应用图标及构建元数据 | Application icons and build metadata |
+
+[贡献指南 / Contributing](CONTRIBUTING.md) · [Apache License 2.0](LICENSE)
