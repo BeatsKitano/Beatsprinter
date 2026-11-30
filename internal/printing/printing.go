@@ -83,7 +83,11 @@ func (r *Renderer) Prepare(parent context.Context, opt Options, data []byte) (*P
 	if !found {
 		return nil, fmt.Errorf("队列 %q 已不可用，请刷新列表", opt.Printer)
 	}
-	// 输入宽高只描述内容；输出画布依据系统后端取得，绘制时保留物理尺寸。
+	return r.prepareDocument(ctx, opt, data)
+}
+
+// 桌面、HTTP 和 WS 的共同出口。内容尺寸同时决定 PDF 页框和本单驱动参数。
+func (r *Renderer) prepareDocument(ctx context.Context, opt Options, data []byte) (*Prepared, error) {
 	job, err := r.spool.newJob()
 	if err != nil {
 		return nil, err
@@ -96,8 +100,7 @@ func (r *Renderer) Prepare(parent context.Context, opt Options, data []byte) (*P
 			job.close()
 		}
 	}()
-	page := driverCanvas(ctx, opt.Printer, opt.Size)
-	pdf, err := r.Document(ctx, opt, data, page)
+	pdf, err := r.Document(ctx, opt, data)
 	if err != nil {
 		return nil, err
 	}

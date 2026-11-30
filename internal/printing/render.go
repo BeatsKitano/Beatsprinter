@@ -86,21 +86,12 @@ func (r *Renderer) tab(ctx context.Context) (context.Context, func(), error) {
 
 // Document 构造可离线验收的定稿 PDF。以图片方式嵌入 SVG，防止文档脚本获得宿主页面权限。
 // Chromium 将 SVG 文字和路径交给 PDF 渲染器；PNG 仍保持原来的像素精度。
-func (r *Renderer) Document(ctx context.Context, opt Options, data []byte, stock Size) ([]byte, error) {
-	if !stock.Valid() || !opt.Size.Valid() || opt.Copies < 1 || opt.Copies > MaxSheets {
+func (r *Renderer) Document(ctx context.Context, opt Options, data []byte) ([]byte, error) {
+	if !opt.Size.Valid() || opt.Copies < 1 || opt.Copies > MaxSheets {
 		return nil, fmt.Errorf("文档尺寸或份数无效")
 	}
 	if opt.Type == "application/pdf" {
-		// 原 PDF 可能比请求的内容边界更大。先裁到模板，再放入驱动画布，
-		// 避免更大的输出纸张让模板外的内容重新出现。
-		if stock != opt.Size {
-			var err error
-			data, err = composePDF(ctx, data, opt.Size, opt.Copies)
-			if err != nil {
-				return nil, err
-			}
-		}
-		return composePDF(ctx, data, stock, opt.Copies)
+		return composePDF(ctx, data, opt.Size, opt.Copies)
 	}
 	if opt.Type != "image/svg+xml" && opt.Type != "image/png" {
 		return nil, fmt.Errorf("不支持的文档格式")
@@ -116,7 +107,7 @@ func (r *Renderer) Document(ctx context.Context, opt Options, data []byte, stock
 		return nil, err
 	}
 	defer closeTab()
-	html := fmt.Sprintf(`<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none';img-src data:;style-src 'unsafe-inline'"><style>@page{size:%fmm %fmm;margin:0}html,body{margin:0}img{position:absolute;top:0;left:0;width:%fmm;height:%fmm}main{position:absolute;top:0;left:0;width:%fmm;height:%fmm;overflow:hidden}</style><main><img src="data:%s;base64,%s"></main>`, stock.Width, stock.Height, opt.Width, opt.Height, stock.Width, stock.Height, opt.Type, base64.StdEncoding.EncodeToString(data))
+	html := fmt.Sprintf(`<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none';img-src data:;style-src 'unsafe-inline'"><style>@page{size:%fmm %fmm;margin:0}html,body{margin:0}img{position:absolute;top:0;left:0;width:%fmm;height:%fmm}main{position:absolute;top:0;left:0;width:%fmm;height:%fmm;overflow:hidden}</style><main><img src="data:%s;base64,%s"></main>`, opt.Width, opt.Height, opt.Width, opt.Height, opt.Width, opt.Height, opt.Type, base64.StdEncoding.EncodeToString(data))
 	// 通过调试协议写入独立标签页，HTML 及大图不会进入命令行或 URL。
 	tree, err := chromedp.Call(tab, page.GetFrameTree, cdp.Empty{})
 	if err != nil {

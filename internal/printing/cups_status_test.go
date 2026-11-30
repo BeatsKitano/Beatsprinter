@@ -3,7 +3,10 @@
 package printing
 
 import (
+	"context"
+	"github.com/pdfcpu/pdfcpu/pkg/api"
 	"math"
+	"os"
 	"slices"
 	"testing"
 )
@@ -31,24 +34,40 @@ func TestCUPSDeviceStatus(t *testing.T) {
 	}
 }
 
-// 不同内容尺寸应生成相同的驱动参数，不设置介质、方向、间隙。
-func TestCUPSUsesDriverMedia(t *testing.T) {
-	for _, page := range []Size{{100, 80}, {40, 30}} {
-		opt := Options{Size: page, Printer: "Label", Copies: 3, SpoolTitle: "receipt"}
-		want := []string{"-d", "Label", "-n", "3", "-o", "print-scaling=none", "-o", "position=top-left", "-t", "receipt", "document.pdf"}
-		if got := cupsPrintArgs(opt, "document.pdf"); !slices.Equal(got, want) {
-			t.Fatal(got)
+// 用线上出现过的 80×150 默认配置验证实际的 lp 参数；无需启动驱动或消耗标签纸。
+func TestCUPSMediaMatchesDocument(t *testing.T) {
+	ppd := []byte("*DefaultPageSize: Custom.80x150mm\n*PaperDimension A4/A4: \"595 842\"")
+	for _, tc := range []struct {
+		page  Size
+		paper string
+	}{
+		{Size{60, 40}, "Custom.60.000x40.000mm"},
+		{Size{40, 60}, "Custom.40.000x60.000mm"},
+		{Size{210, 297}, "A4"},
+	} {
+		opt := Options{Size: tc.page, Printer: "Label", Copies: 2, Type: "application/pdf", SpoolTitle: "receipt"}
+		// 作业 2251：沿用正式准备路径核对一页两份，并检查最终 lp 参数。
+		input, err := os.ReadFile("../bridge/testpage.pdf")
+		if err != nil {
+			t.Fatal(err)
 		}
-	}
-}
-
-// 使用驱动声明的物理尺寸；选项名字不明确时交回系统，不猜 ISO/JIS。
-func TestQueuePageDimensions(t *testing.T) {
-	ppd := `*PaperDimension Label/标签: "144 216"`
-	for name, want := range map[string]Size{"Label": {50.8, 76.2}, "Custom.60x40mm": {60, 40}, "iso_a4_210x297mm": {210, 297}, "B5": {}, "4x6": {}} {
-		got := paperDimensions(name, ppd)
-		if math.Abs(got.Width-want.Width) > 0.01 || math.Abs(got.Height-want.Height) > 0.01 {
-			t.Errorf("%s: %v", name, got)
+		var renderer Renderer
+		if err := renderer.OpenSpool(t.TempDir()); err != nil {
+			t.Fatal(err)
+		}
+		doc, err := renderer.prepareDocument(context.Background(), opt, input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		dims, err := api.PageDimsFile(context.Background(), doc.File)
+		doc.Close()
+		renderer.Close()
+		if err != nil || len(dims) != 1 || math.Abs(dims[0].Width*25.4/72-tc.page.Width) > 0.01 || math.Abs(dims[0].Height*25.4/72-tc.page.Height) > 0.01 {
+			t.Fatalf("实际 PDF 页框 %v, %v", dims, err)
+		}
+		want := []string{"-d", "Label", "-n", "2", "-o", "media=" + tc.paper, "-o", "PageSize=" + tc.paper, "-o", "print-scaling=none", "-o", "position=top-left", "-t", "receipt", "document.pdf"}
+		if got := cupsPrintArgs(opt, "document.pdf", ppd); !slices.Equal(got, want) {
+			t.Errorf("输入 %v 的作业参数为 %v，预期 %v", tc.page, got, want)
 		}
 	}
 }

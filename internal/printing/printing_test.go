@@ -37,13 +37,19 @@ func TestDocumentGeometry(t *testing.T) {
 	opt := Options{Size: Size{100, 80}, Copies: 3, Type: "image/svg+xml"}
 	svg := []byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 80"><path d="M2 2h20v4H2z M75 2h20v4H75z"/></svg>`)
 	small := Size{60, 40}
-	first, err := r.Document(ctx, opt, svg, small)
+	original, err := r.Document(ctx, opt, svg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	opt.Type = "application/pdf"
+	opt.Size = small
+	first, err := r.Document(ctx, opt, original)
 	if err != nil {
 		t.Fatal(err)
 	}
 	large := Size{100, 80}
-	opt.Type = "application/pdf"
-	second, err := r.Document(ctx, opt, first, large)
+	opt.Size = large
+	second, err := r.Document(ctx, opt, first)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +115,7 @@ func TestRejectInvalidDocuments(t *testing.T) {
 		{"application/pdf", []byte("%PDF-1.7\n")},
 		{"image/png", []byte("truncated")},
 	} {
-		if _, err := r.Document(context.Background(), Options{Size: size, Copies: 1, Type: tc.kind}, tc.data, size); err == nil {
+		if _, err := r.Document(context.Background(), Options{Size: size, Copies: 1, Type: tc.kind}, tc.data); err == nil {
 			t.Errorf("应拒绝无效的 %s", tc.kind)
 		}
 	}

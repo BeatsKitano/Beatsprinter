@@ -186,7 +186,7 @@ React 页面导入 `import ReactPrint from "./beatsprinter/integration/ReactPrin
 ### 尺寸、清晰度与出纸
 
 - 准备文件支持单任务 128 MiB、运行中合计 384 MiB。超过额度时会返回提交前失败。助手重启后会回收专属目录中遗留的临时文件；正在被 Windows 驱动读取的页面会保留到释放后。
-- 内容按输入毫米尺寸 1:1 打印；超过驱动页面的部分裁切，其余区域留白。纸型、方向和标签间隙沿用驱动设置。
+- 内容按输入毫米尺寸 1:1 打印；请求的宽高同时决定 PDF 页框与本单驱动页面。队列默认纸型不参与尺寸选择；份数独立提交，标签间隙由驱动及设备控制。
 - macOS 将合成的 PDF 交给 CUPS。Windows 使用随助手分发的 PDFium 离线渲染器按设备分辨率准备页面，再交给 GDI 驱动，当前上限为 600 DPI 和每页 2400 万像素。可查看[渲染组件许可](frontend/print-licenses.txt)。Windows 的最终提交包含栅格化。优先使用定稿 PDF 或自包含 SVG，中文小字建议使用系统已有字体或嵌入字体的 PDF。
 - 同一来源用相同任务号和相同内容重试时复用回执。每个打印机队列按接单顺序提交，提交结果不确定时保留记录供人工核对。“已提交系统”表示系统队列已接单；实际张数、条码可读性和停在标签间隙的位置需用对应设备确认。
 
@@ -290,7 +290,7 @@ Use a select named `printer`, submit button named `print`, ordinary buttons name
 
 ### Print behavior and verification
 
-- Content prints at its requested physical size. The driver page clips overflow and leaves unused space blank. Paper, orientation and label gaps follow driver settings.
+- Content prints at its requested physical size. The requested width and height determine both the PDF page and the per-job driver page. Queue defaults do not determine the job size. Copies are submitted separately from page count; the driver and device handle label gaps.
 - On macOS the composed PDF goes to CUPS. On Windows the bundled PDFium renderer prepares pages offline for GDI at device resolution, capped at 600 DPI and 24 megapixels per page. See the [renderer notices](frontend/print-licenses.txt). Prefer final-form PDF or self-contained SVG. For small multilingual text, use installed fonts or a PDF with embedded fonts.
 - Temporary spool files have a 128 MiB per-job and 384 MiB aggregate budget. Going over budget fails during preparation. On restart the assistant reclaims abandoned files in its own spool directory, preserving pages still in use by a Windows print process.
 - The same origin, job ID and payload return the same job receipt. Each printer has its own FIFO submission queue. An interrupted submission is recorded as uncertain and requires operator review. OS queue acceptance and physical output are separate events.

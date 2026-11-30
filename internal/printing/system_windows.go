@@ -145,6 +145,3 @@ func removeAbandonedJob(dir string) (bool, error) {
 	}
 	return false, os.RemoveAll(dir)
 }
-
-// GDI 在提交时提供当前驱动页面及硬边距；栅格只包含原尺寸内容。
-func driverCanvas(_ context.Context, _ string, content Size) Size { return content }

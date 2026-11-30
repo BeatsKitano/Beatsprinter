@@ -273,7 +273,7 @@ func TestBrowserDemoRoundTrip(t *testing.T) {
 				t.Errorf("SVG 样张画布与请求不一致：%+v，%v，%v", root, opt.Size, err)
 			}
 		}
-		pdf, err := renderer.Document(ctx, opt, data, opt.Size)
+		pdf, err := renderer.Document(ctx, opt, data)
 		if err != nil {
 			return nil, err
 		}

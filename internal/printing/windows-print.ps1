@@ -49,7 +49,28 @@ $directory = [IO.Path]::GetDirectoryName($env:BP_DOCUMENT)
 $doc = New-Object Drawing.Printing.PrintDocument
 $doc.PrinterSettings = $settings
 $doc.PrinterSettings.Copies = 1
-# 保留所选驱动的纸型和方向。DrawImage 使用内容的毫米尺寸，由设备画布裁切。
+# 与栅格使用同一份清单。驱动的表单单位为百分之一英寸，标准纸优先复用驱动表单 ID。
+$width = [int][Math]::Round($layout.width / 0.254)
+$height = [int][Math]::Round($layout.height / 0.254)
+$form = $null
+$landscape = $false
+foreach ($paper in $settings.PaperSizes) {
+  # .NET 表单尺寸取整到百分之一英寸；同一规格的两个来源可能相差一个单位。
+  if ([Math]::Abs($paper.Width - $width) -le 1 -and [Math]::Abs($paper.Height - $height) -le 1) {
+    $form = $paper
+    $landscape = $false
+    break
+  }
+  if ([Math]::Abs($paper.Width - $height) -le 1 -and [Math]::Abs($paper.Height - $width) -le 1) {
+    $form = $paper
+    $landscape = $true
+  }
+}
+if (!$form) {
+  $form = [Drawing.Printing.PaperSize]::new('Beatsprinter', $width, $height)
+}
+$doc.DefaultPageSettings.PaperSize = $form
+$doc.DefaultPageSettings.Landscape = $landscape
 $doc.DocumentName = if ($env:BP_SPOOL_TITLE) { $env:BP_SPOOL_TITLE } else { 'Beatsprinter' }
 $doc.PrintController = New-Object Drawing.Printing.StandardPrintController
 $script:pageIndex = 0

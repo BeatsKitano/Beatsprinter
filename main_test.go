@@ -43,7 +43,7 @@ func TestDesktopPrintTestPage(t *testing.T) {
 					t.Errorf("内置 PDF 的实际尺寸不符：%+v", dims)
 				}
 				var renderer printing.Renderer
-				pdf, err := renderer.Document(ctx, opt, data, opt.Size)
+				pdf, err := renderer.Document(ctx, opt, data)
 				if err != nil {
 					return nil, err
 				}
